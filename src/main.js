@@ -1,32 +1,41 @@
 // Game director: owns the state machine and connects simulation, view, audio and UI.
-import { MODES, DAILY_MODS, dailyKey, LEVELS, DIFFS, levelMode, levelSeed, applyUpgrades, withDiff, bestKey, HAS_DIFF, fluxFor, UPGRADES, UP_COST, OD_TIERS } from './core/config.js';
+import { remixMode, REMIX_OPEN, MODES, DAILY_MODS, dailyKey, weekKey, WEEKLY_MEDALS, MEDAL_NAMES, MEDAL_FLUX, EQUAL_MODES, LEVELS, DIFFS, levelMode, levelSeed, applyUpgrades, applyCraft, withDiff, bestKey, HAS_DIFF, fluxFor, UPGRADES, UP_COST, OD_TIERS } from './core/config.js';
 import { hashString } from './core/rng.js';
 import { Save } from './core/save.js';
 import { Input } from './core/input.js';
 import { Sim } from './game/sim.js';
 import { Bot } from './game/bot.js';
-import { WORLDS } from './game/worlds.js';
+import { WORLDS, WORLD_IDS } from './game/worlds.js';
+import { FULL_PASS } from './audio/music.js';
 import { JUMP, SLIDE, POWERS } from './game/generator.js';
 import { Progression, ITEMS } from './game/progression.js';
 import { View } from './render/view.js';
 import { Audio } from './audio/audio.js';
 import { Hud, fmt } from './ui/hud.js';
 import { UI } from './ui/ui.js';
+import { download, stamp } from './core/files.js';
+import { Clips } from './core/clips.js';
+import { Recorder, saveGhost, loadGhost, shareCode, readCode } from './game/ghost.js';
+export const FILTERS = ['NONE', 'NOIR', 'SEPIA', 'ARCTIC', 'VAPOR', 'PUNCH', '8-BIT'];
 
 const $ = (id) => document.getElementById(id);
 const ATTRACT = { ...MODES.zen, id: 'attract', v0: 70, vMax: 70, gapScale: 1.2 };
-const MENUS = ['menu', 'garage', 'stats', 'settings', 'bye', 'levels', 'upgrades'];
+const MENUS = ['menu', 'garage', 'stats', 'settings', 'bye', 'levels', 'upgrades', 'jukebox', 'ghosts'];
 
 const EVENT_NAMES = { rush: ['ORB RUSH', 'Grab every orb'], surge: ['SURGE', 'Double score. Stay clean'], boost: ['BOOST LANE', 'Hit every pad'], corkscrew: ['CORKSCREW', 'The road twists. Ride the spiral'], hyper: ['HYPERSPEED', '30% faster. Double score'], stampede: ['STAMPEDE', 'Heavy hazards. Double score'] };
 class Game {
   constructor() {
     this.save = new Save(); this.prog = new Progression(this.save); this.audio = new Audio(); this.input = new Input();
-    this.view = new View($('view')); this.hud = new Hud($('hud'));
+    this.view = new View($('view')); this.hud = new Hud($('hud')); this.clips = new Clips(this.view.r.domElement, this.audio);
     this.ui = new UI($('ui'), {
       save: this.save, prog: this.prog, audio: this.audio, dailyInfo: () => this.daily(),
-      play: () => this.play(), restart: () => this.restart(), playLevel: (i) => this.playLevel(+i), nextLevel: () => this.playLevel(this.result.level.next, this.level.diff),
+      remix: () => this.remix(), remixOpen: () => this.prog.levelOpen(REMIX_OPEN + 1),
+      play: () => this.play(), restart: () => this.restart(), weeklyInfo: () => this.weekly(), rematch: () => this.rematch(), shareGhost: () => this.shareGhost(), ghosts: () => this.go('ghosts'), raceCode: () => this.raceCode(this.ui.root.querySelector('.gcode')?.value), hasGhost: () => !!this.lastGhost, raceSaved: (k) => this.raceGhost(this.save.data.ghosts[k]), playLevel: (i) => this.playLevel(+i), nextLevel: () => this.playLevel(this.result.level.next, this.level.diff),
       levelsOpen: () => { if (this.state === 'over') this.attract(); this.go('levels'); }, upgrades: () => this.go('upgrades'), buy: (id) => this.buy(id), resume: () => this.resume(), menu: () => this.menu(), finish: () => { this.ui.show(null); this.sim.alive = false; this.finish('RUN COMPLETE'); },
       garage: () => { this.attract(); this.showroom(); this.go('garage'); }, stats: () => this.go('stats'), settingsOpen: () => { this.back = this.state; this.state = 'settings'; this.ui.show('settings'); },
+      jukebox: () => this.jukebox(), jukePlay: (id) => this.jukePlay(id), jukeNext: () => this.jukeNext(), jukeBoss: () => { this.juke.boss = !this.juke.boss; this.audio.music.boss = this.juke.boss; this.ui.refresh(); }, jukeAll: () => { this.juke.all = !this.juke.all; this.ui.refresh(); }, juke: () => this.juke, songOpen: (id) => this.songOpen(id),
+      saveClip: () => this.saveClip(), clipsOn: () => this.clips.on,
+      photo: () => this.photo(), photoSave: () => this.photoSave(), photoFilter: () => this.photoFilter(1), photoExit: () => this.photoExit(), photoInfo: () => this.view.photo,
       goBack: () => this.goBack(), back: () => this.goBack(), quit: () => this.quit(), settings: (k) => this.applySettings(k), equip: (c) => { this.equip(); this.preview(c); }, preview: (c) => this.preview(c),
     });
     this.state = 'menu'; this.slowmo = 1; this.slowT = 0; this.frames = []; this.scaleUps = 0; this.good = 0;
@@ -36,6 +45,8 @@ class Game {
     addEventListener('pointerdown', () => this.gesture(), true); addEventListener('keydown', () => this.gesture(), true);
     addEventListener('blur', () => this.pause()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); this.audio.suspend(document.hidden); });
     document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; if (on) navigator.keyboard?.lock?.(['Escape']).catch(() => {}); else if (this.wantFS) { this.wantFS = false; this.save.data.settings.fullscreen = false; this.save.write(); if (this.state === 'settings') this.ui.refresh(); } });
+    addEventListener('pointermove', (e) => { const ph = this.view.photo; if (this.state === 'photo' && ph && e.buttons & 1 && !e.target.closest?.('.pbar')) { ph.yaw -= e.movementX * 0.006; ph.pitch = Math.max(-0.12, Math.min(1.45, ph.pitch + e.movementY * 0.006)); } });
+    addEventListener('wheel', (e) => { const ph = this.view.photo; if (this.state === 'photo' && ph) ph.dist = Math.max(1.6, Math.min(40, ph.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.save.data.settings.mouse) this.pause(); });
     this.applySettings(); this.equip(); this.attract(); this.ui.show('menu');
     this.view.warm(); this.audio.init(); this.last = performance.now();
@@ -54,33 +65,49 @@ class Game {
   }
   applySettings(k) {
     const s = this.save.data.settings;
-    if (!k || ['quality', 'blur', 'bloom', 'shake', 'flash', 'fov'].includes(k)) { if (k === 'quality') { this.view.scale = 1; this.scaleUps = 0; } this.view.configure(s); }
+    if (!k || ['quality', 'blur', 'bloom', 'shake', 'flash', 'fov', 'cb', 'calm'].includes(k)) { if (k === 'quality') { this.view.scale = 1; this.scaleUps = 0; } this.view.configure(s); }
     if (!k || ['master', 'music', 'sfx'].includes(k)) this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx });
     if (k === 'fullscreen') this.setFullscreen(s.fullscreen);
     if (k === 'dynamic' && !s.dynamic) this.view.setScale(1);
-    this.view.post.u.uCRT.value = s.crt === false ? 0 : 1; this.audio.retro = s.retro !== false; this.input.mouseOn = s.mouse; this.input.sens = s.sens; this.input.rumbleOn = s.rumble !== false; $('fps').style.display = s.fps ? 'block' : 'none';
+    this.view.post.u.uCRT.value = s.crt === false ? 0 : 1; this.audio.retro = s.retro !== false; this.input.mouseOn = s.mouse; this.input.sens = s.sens; this.input.rumbleOn = s.rumble !== false; $('fps').style.display = s.fps ? 'block' : 'none'; document.body.classList.toggle('calm', !!s.calm);
     if (k) { clearTimeout(this.saveT); this.saveT = setTimeout(() => this.save.write(), 200); }
   }
   equip() { const e = this.save.data.equipped; for (const c in e) if (!ITEMS[c].items[e[c]] || !this.prog.has(c, e[c])) e[c] = Object.keys(ITEMS[c].items)[0]; this.view.equip(e); if (this.audio.ready && this.audio.music.song && MENUS.includes(this.state)) this.startMenuMusic(false); }
   startMenuMusic(restart = true) { if (!this.audio.ready) return; const m = this.audio.music; m.setSong(this.save.data.equipped.env); m.muffle(false); m.start('menu', { restart }); }
+  weekly() { const key = weekKey(), seed = hashString(`OVERDRIVE-WEEK-${key}`), mod = DAILY_MODS[(seed >>> 5) % DAILY_MODS.length]; return { key, seed, mod, world: WORLD_IDS[seed % WORLD_IDS.length], name: `${mod.name} WEEK`, desc: mod.desc }; }
   daily() { const key = dailyKey(), seed = hashString(`OVERDRIVE-${key}`), mod = DAILY_MODS[seed % DAILY_MODS.length]; return { key, seed, ...mod, mod }; }
 
   // ---- state ------------------------------------------------------------------
-  attract() { this.sim = new Sim({ ...ATTRACT }, (Math.random() * 1e9) | 0); this.sim.dist = 30; this.sim.boost = 0; this.bot = new Bot(); this.view.reset(); this.view.env.set(this.save.data.equipped.env); this.input.attach(null); this.hudOn(false); this.slowT = 0; }
+  attract() { this.clips?.end(); this.view.ghostState = null; this.hud.ghost(null); this.sim = new Sim({ ...ATTRACT }, (Math.random() * 1e9) | 0); this.sim.dist = 30; this.sim.boost = 0; this.bot = new Bot(); this.view.reset(); this.view.env.set(this.save.data.equipped.env); this.input.attach(null); this.hudOn(false); this.slowT = 0; }
   go(state) { this.state = state; this.ui.show(state); document.body.classList.remove('racing'); }
   menu() { const was = this.state; this.attract(); this.go('menu'); if (!['garage', 'stats', 'settings', 'bye'].includes(was) || !this.audio.music?.on) this.startMenuMusic(); }
-  goBack() { if (this.state === 'garage') this.attract(); if (this.state === 'settings' && this.back === 'pause') { this.state = 'pause'; this.ui.show('pause', { zen: this.sim.mode.zen }); return; } this.go('menu'); if (this.audio.ready && !this.audio.music.on) this.startMenuMusic(); }
+  goBack() { if (this.state === 'jukebox') { this.audio.music && (this.audio.music.boss = false); this.attract(); this.go('menu'); this.startMenuMusic(); return; }
+    if (this.state === 'garage') this.attract(); if (this.state === 'settings' && this.back === 'pause') { this.state = 'pause'; this.ui.show('pause', { zen: this.sim.mode.zen }); return; } this.go('menu'); if (this.audio.ready && !this.audio.music.on) this.startMenuMusic(); }
   hudOn(on) { $('hud').classList.toggle('show', on); }
   play() {
     const d = this.save.data, id = d.mode;
     if (id === 'levels') { this.level = null; this.go('levels'); return; }
-    const mode = { ...MODES[id] }; let seed = (Math.random() * 2 ** 31) | 0; this.level = null;
-    if (id === 'daily') { const t = this.daily(); t.mod.apply(mode); seed = t.seed; } else applyUpgrades(withDiff(mode, d.levelDiff), d.up); // the Daily stays equal for everyone
-    this.run(mode, seed, d.equipped.env);
+    if (id === 'daily') { const t = this.daily(); this.endless('daily', null, t.seed, d.equipped.env, d.ghosts[`D${t.key}`]); return; }
+    if (id === 'weekly') { const t = this.weekly(); this.endless('weekly', null, t.seed, t.world, d.ghosts[`W${t.key}`]); return; }
+    this.endless(id, HAS_DIFF.includes(id) ? d.levelDiff : null, (Math.random() * 2 ** 31) | 0, d.equipped.env, null);
   }
-  playLevel(i, diff = this.save.data.levelDiff) { this.level = { i, diff }; this.ui.lastLevel = i; this.run(applyUpgrades(levelMode(i, diff), this.save.data.up), levelSeed(i), LEVELS[i].world); }
-  restart() { if (this.level) this.playLevel(this.level.i, this.level.diff); else this.play(); }
-  run(mode, seed, world) {
+  endless(id, diff, seed, world, ghost) { // every mode but Levels; the Daily and Weekly stay equal for everyone
+    const d = this.save.data, mode = { ...MODES[id] }; this.level = null;
+    if (id === 'daily') this.daily().mod.apply(mode); else if (id === 'weekly') this.weekly().mod.apply(mode);
+    else applyCraft(applyUpgrades(withDiff(mode, diff || 'medium'), d.up), d.equipped.craft);
+    this.run(mode, seed, world, { kind: id === 'daily' || id === 'weekly' ? id : 'endless', id, diff: mode.diff || null, seed, world, key: id === 'daily' ? dailyKey() : id === 'weekly' ? weekKey() : null }, ghost);
+  }
+  playLevel(i, diff = this.save.data.levelDiff, ghost) { this.level = { i, diff }; this.ui.lastLevel = i; this.run(applyCraft(applyUpgrades(levelMode(i, diff), this.save.data.up), this.save.data.equipped.craft), levelSeed(i), LEVELS[i].world, { kind: 'level', id: 'level', i, diff }, ghost ?? this.save.data.ghosts[`L${i}.${diff}`]); }
+  remix(rank = this.save.data.remix.rank || 0, seed = (Math.random() * 2 ** 31) >>> 0) { // a new course from the levels' own parts
+    const d = this.save.data, worlds = d.envs.filter((w) => WORLDS[w]), mode = applyCraft(applyUpgrades(remixMode(rank, seed, d.levelDiff, worlds.length >= 3 ? worlds : WORLD_IDS), d.up), d.equipped.craft);
+    this.level = null; this.run(mode, seed, mode.course.world, { kind: 'remix', id: 'remix', rank, seed, diff: d.levelDiff });
+  }
+  restart() { const f = this.info; if (f?.kind === 'remix') { this.remix(); return; } if (this.level) this.playLevel(this.level.i, this.level.diff, f?.raced); else if (f?.raced && f.kind === 'endless') this.endless(f.id, f.diff, f.seed, f.world, f.raced); else this.play(); }
+  rematch() { const f = this.info, g = this.lastGhost; if (!f || !g) return; if (f.kind === 'level') this.playLevel(f.i, f.diff, g); else if (f.kind === 'endless') this.endless(f.id, f.diff, f.seed, f.world, g); else this.play(); }
+  run(mode, seed, world, info = {}, ghost = null) {
+    this.info = { ...info, raced: ghost || null }; this.rec = new Recorder(); this.ghost = ghost && this.save.data.settings.ghosts !== false ? loadGhost(ghost) : null; this.gs = {};
+    if (this.ghost) this.view.ghost.setCraft(ghost.craft || 'vector'); this.view.ghostState = null; this.hud.ghost(null);
+    this.medalN = 0; if (this.save.data.settings.clips !== false) this.clips.begin(); else this.clips.end();
     const d = this.save.data, id = mode.id, lv = this.level;
     this.sim = new Sim(mode, seed, world); if (this.audio.music) this.audio.music.boss = false; this.bot = null; this.state = 'play'; this.ui.show(null); document.body.classList.add('racing');
     const best = lv ? this.prog.levelBest(lv.i, lv.diff) : this.prog.bestFor(bestKey(id, mode.diff)); this.best = best.score; this.beaten = false; this.earned = []; this.checkT = 0; this.tickN = 11; this.slowT = 0; this.lastHint = null;
@@ -90,23 +117,86 @@ class Game {
     if (d.settings.mouse) try { document.documentElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* optional */ }
     this.view.fx.punch = 1.6; this.view.flash(this.view.env.target.a, 0.25); this.view.shake(0.35);
     if (this.audio.ready) { const m = this.audio.music; m.setSong(this.env); m.muffle(false); m.start(mode.zen ? 'zen' : 'game'); this.audio.launch(); }
-    if (lv) this.hud.banner(LEVELS[lv.i].name, `LEVEL ${lv.i + 1}  ${DIFFS[lv.diff].name}  ${LEVELS[lv.i].intro}`);
-    else if (id === 'daily') this.hud.banner(this.daily().name, this.daily().desc); else this.hud.banner(mode.name, `${mode.diff ? `${DIFFS[mode.diff].name}  ` : ''}${best.score ? `Beat ${fmt(best.score)}` : ''}`);
+    const vs = this.ghost ? `Race your ghost: ${fmt(ghost.score)}` : '';
+    if (id === 'remix') { const c = mode.course; this.hud.banner(`REMIX  RANK ${mode.rank + 1}`, `${c.route.map((w) => WORLDS[w].name).join('  >  ')}${c.boss != null ? '  /  BOSS' : ''}`); return; }
+    if (lv) this.hud.banner(LEVELS[lv.i].name, `LEVEL ${lv.i + 1}  ${DIFFS[lv.diff].name}  ${vs || LEVELS[lv.i].intro}`);
+    else if (id === 'daily') this.hud.banner(this.daily().name, vs || this.daily().desc); else if (id === 'weekly') this.hud.banner('WEEKLY GAUNTLET', vs || `${this.weekly().mod.name}: ${this.weekly().desc}`); else this.hud.banner(mode.name, `${mode.diff ? `${DIFFS[mode.diff].name}  ` : ''}${vs || (best.score ? `Beat ${fmt(best.score)}` : '')}`);
   }
-  pause() { if (this.state !== 'play') return; this.state = 'pause'; this.input.clear(); this.input.sim = null; this.ui.show('pause', { zen: this.sim.mode.zen }); document.body.classList.remove('racing'); document.exitPointerLock?.(); if (this.audio.ready) this.audio.music.muffle(true); }
+  pause() { if (this.state !== 'play') return; this.state = 'pause'; this.clips.hold(true); this.input.clear(); this.input.sim = null; this.ui.show('pause', { zen: this.sim.mode.zen }); document.body.classList.remove('racing'); document.exitPointerLock?.(); if (this.audio.ready) this.audio.music.muffle(true); }
   resume() { // ease back in at part speed, so there is no countdown to sit through
-    if (this.state !== 'pause') return; this.state = 'play'; this.ui.show(null); this.input.attach(this.sim); document.body.classList.add('racing'); this.slow(0.6, 0.35);
+    if (this.state !== 'pause') return; this.state = 'play'; this.clips.hold(false); this.ui.show(null); this.input.attach(this.sim); document.body.classList.add('racing'); this.slow(0.6, 0.35);
     if (this.save.data.settings.mouse) try { document.documentElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* optional */ }
     if (this.audio.ready) this.audio.music.muffle(false);
+  }
+  // ---- photo mode: from the pause menu, or P while racing -----------------------------------------
+  async saveClip() {
+    if (!this.clips.on) { this.hud.toast('CLIPS ARE OFF', this.clips.supported ? 'Turn them on in Settings, under Replays' : 'This browser cannot record video'); return; }
+    const secs = await this.clips.save(); if (secs) { this.hud.toast('CLIP SAVED', `The last ${secs} seconds, in your downloads folder`); if (this.audio.ready) this.audio.unlock(); }
+  }
+  photo() {
+    if (this.state === 'play') this.pause(); if (this.state !== 'pause') return;
+    this.state = 'photo'; this.hudOn(false); this.view.photo = { yaw: 0.35, pitch: 0.22, dist: 6.5, fov: 50, roll: 0, filter: this.view.post.u.uFilter.value };
+    this.ui.show('photo');
+  }
+  photoExit() { this.ui.root.classList.remove('hidden'); this.view.photo = null; this.view.post.u.uFilter.value = 0; this.hudOn(true); this.state = 'pause'; this.ui.show('pause', { zen: this.sim.mode.zen }); }
+  photoFilter(d) { const ph = this.view.photo; ph.filter = (ph.filter + d + FILTERS.length) % FILTERS.length; this.view.post.u.uFilter.value = ph.filter; this.ui.refresh(); }
+  async photoSave() { const b = await this.view.snap(); if (b) { download(b, `overdrive-photo-${stamp()}.png`); this.ui.photoSaved(); if (this.audio.ready) this.audio.unlock(); } }
+  photoKey(c, e) { // arrows and WASD orbit while held (see photoTick); a pad's d-pad arrives as single presses
+    const ph = this.view.photo, pad = !e?.type;
+    if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { this.photoSave(); return true; }
+    if (c === 'KeyF') { this.photoFilter(1); return true; } if (c === 'KeyH') { this.ui.root.classList.toggle('hidden'); return true; }
+    if (pad) { const k = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[c]; if (k) { ph.yaw += k[0]; ph.pitch = Math.max(-0.12, Math.min(1.45, ph.pitch + k[1])); } }
+    return true;
+  }
+  photoTick(dt) {
+    const ph = this.view.photo, h = this.input.held, k = (a) => a.some((c) => h.has(c)) ? dt : 0;
+    ph.yaw += (k(['KeyA', 'ArrowLeft']) - k(['KeyD', 'ArrowRight'])) * 1.6;
+    ph.pitch = Math.max(-0.12, Math.min(1.45, ph.pitch + (k(['KeyW', 'ArrowUp']) - k(['KeyS', 'ArrowDown'])) * 1.1));
+    ph.dist = Math.max(1.6, Math.min(40, ph.dist * Math.exp((k(['KeyE']) - k(['KeyQ'])) * 1.4)));
+    ph.roll += (k(['KeyX']) - k(['KeyZ'])) * 0.8; ph.fov = Math.max(20, Math.min(100, ph.fov + (k(['KeyV']) - k(['KeyC'])) * 30));
+  }
+  // ---- ghosts -------------------------------------------------------------------------------------
+  ghostResult() { // how this run went against the ghost it raced
+    const g = this.ghost, s = this.sim; if (!g) return null; const m = g.meta;
+    if (s.mode.length) { const won = s.finished && (!m.finished || s.time < m.time); return { won, text: s.finished && m.finished ? `${won ? 'You beat' : 'Lost to'} your ghost by ${Math.abs(s.time - m.time).toFixed(2)} s` : won ? 'Your ghost never made the finish' : 'Your ghost made it further' }; }
+    if (s.mode.limit) { const won = s.score > m.score; return { won, text: `${won ? 'You beat' : 'Lost to'} your ghost by ${fmt(Math.abs(s.score - m.score))} points` }; }
+    const won = s.dist > g.finalDist; return { won, text: `${won ? 'You outlasted' : 'Your ghost outlasted'} ${won ? 'your ghost' : 'you'} by ${fmt(Math.abs(s.dist - g.finalDist))} m` };
+  }
+  keepGhost(run, cause) { // this run becomes a ghost: always for a rematch, and saved when it is your best on that course
+    const f = this.info, s = this.sim, d = this.save.data; if (!f?.kind || f.kind === 'remix' || s.mode.zen) { this.lastGhost = null; return; }
+    const meta = { v: 1, kind: f.kind, id: f.id, diff: f.diff, seed: f.seed, world: f.world, i: f.i, key: f.key, craft: d.equipped.craft, score: run.score, dist: Math.floor(s.dist), time: +s.time.toFixed(2), finished: s.finished || cause === 'TIME UP' };
+    const g = this.lastGhost = saveGhost(meta, this.rec);
+    const key = f.kind === 'level' ? (s.finished ? `L${f.i}.${f.diff}` : null) : f.kind === 'daily' ? `D${f.key}` : f.kind === 'weekly' ? `W${f.key}` : `E${f.id}.${f.diff || 'medium'}`;
+    if (key && (!d.ghosts[key] || run.score > d.ghosts[key].score)) d.ghosts[key] = g;
+    for (const k of Object.keys(d.ghosts)) if ((k[0] === 'D' && k !== `D${dailyKey()}`) || (k[0] === 'W' && k !== `W${weekKey()}`)) delete d.ghosts[k]; // old Dailies and Weeklies expire
+  }
+  async shareGhost() {
+    const g = this.lastGhost; if (!g) return; let code = '', copied = false;
+    try { code = await shareCode(g); await navigator.clipboard.writeText(code); copied = true; } catch { /* clipboard refused: the code is shown to copy by hand */ }
+    this.ui.showCode(code, copied);
+  }
+  async raceCode(text) {
+    try { this.raceGhost(await readCode(text)); } catch (e) { this.ui.codeError(e.message); }
+  }
+  raceGhost(g) { // start the course a ghost was recorded on, with the ghost alongside
+    if (!g) return; const d = this.save.data;
+    if (g.kind === 'level') { if (!LEVELS[g.i] || !DIFFS[g.diff]) { this.ui.codeError('That level is not in this version of the game'); return; } this.playLevel(g.i, g.diff, g); return; }
+    if (g.kind === 'daily') { if (g.key !== dailyKey()) { this.ui.codeError(`That ghost raced the Daily of ${g.key}. Daily courses change every day`); return; } d.mode = 'daily'; this.endless('daily', null, this.daily().seed, d.equipped.env, g); return; }
+    if (g.kind === 'weekly') { if (g.key !== weekKey()) { this.ui.codeError(`That ghost raced the Weekly Gauntlet of ${g.key}. It changes every week`); return; } this.endless('weekly', null, this.weekly().seed, this.weekly().world, g); return; }
+    if (!MODES[g.id] || !WORLDS[g.world]) { this.ui.codeError('That code is from a mode this version does not have'); return; }
+    this.endless(g.id, g.diff, g.seed >>> 0, g.world, g);
   }
   slow(to, secs) { this.slowmo = to; this.slowT = this.slowDur = secs; }
   trigger() { if (this.state === 'play' && !this.sim.overdrive() && this.sim.od <= 0) { this.hud.bump('odl'); } }
   finish(cause) { // the run is settled immediately; the screen follows after the explosion
-    const run = this.prog.snapshot(this.sim, this.env, true), before = this.prog.check(run); this.earned.push(...before);
-    const level = this.level ? this.prog.commitLevel(run, this.level, this.sim) : null, res = level ? { isBest: level.isBest, previous: level.previous } : this.prog.commit(run);
-    if (level) this.earned.push(...this.prog.check(run)); // level records can complete achievements
-    const flux = fluxFor(run) + (level ? level.bonus : 0); this.save.data.flux += flux; this.save.write();
-    this.result = { run, res, unlocked: this.earned, next: this.prog.next(run), cause, flux, level };
+    const sim = this.sim, run = this.prog.snapshot(sim, this.env, true), vs = this.ghostResult(); run.ghostBeat = !!vs?.won;
+    let remix = null; if (sim.mode.id === 'remix') { const d = this.save.data, rank = sim.mode.rank, ok = sim.finished; remix = { rank, ok, len: sim.mode.length, bonus: ok ? 100 * (rank + 1) : 0 }; d.remix = { rank: ok ? rank + 1 : 0, best: Math.max(d.remix.best || 0, ok ? rank + 1 : 0) }; run.remixStreak = ok ? rank + 1 : 0; run.diff = sim.mode.diff; }
+    const before = this.prog.check(run); this.earned.push(...before);
+    const level = this.level ? this.prog.commitLevel(run, this.level, sim) : null, res = level ? { isBest: level.isBest, previous: level.previous } : this.prog.commit(run);
+    if (level) this.earned.push(...this.prog.check({ ...run, orbs: 0 })); // level records can complete achievements (the run's orbs are in the totals now)
+    const flux = fluxFor(run) + (level ? level.bonus : 0) + (res.medalFlux || 0) + (remix?.bonus || 0); this.save.data.flux += flux;
+    this.keepGhost(run, cause); this.save.write();
+    this.result = { run, res, unlocked: this.earned, next: this.prog.next(run), cause, flux, level, vs, remix, info: this.info };
     this.input.attach(null); this.state = 'dying'; this.dyingT = this.sim.over || cause === 'RUN COMPLETE' ? 0.3 : 0.5; document.exitPointerLock?.();
   }
   showOver() {
@@ -117,6 +207,20 @@ class Game {
     const d = this.save.data, l = d.up[id] | 0, cost = UP_COST[l];
     if (l >= 5 || d.flux < cost) { this.audio.back(); return false; }
     d.flux -= cost; d.up[id] = l + 1; this.save.write(); this.audio.unlock(); this.ui.refresh(); return true;
+  }
+  // ---- jukebox: every world's song, unlocked by visiting the world ---------------------------------
+  songOpen(id) { return id === 'meridian' || this.save.data.envs.includes(id); }
+  jukebox() { const e = this.save.data.equipped.env; this.juke = { id: null, boss: false, all: true }; this.attract(); this.go('jukebox'); this.jukePlay(this.songOpen(e) ? e : 'meridian'); }
+  jukePlay(id) {
+    if (!this.songOpen(id)) return; this.juke.id = id; this.view.env.set(id);
+    if (this.audio.ready) { const m = this.audio.music; m.setSong(id); m.boss = this.juke.boss; m.muffle(false); m.start('game'); }
+    this.ui.refresh();
+  }
+  jukeNext() { const open = WORLD_IDS.filter((w) => this.songOpen(w)), i = open.indexOf(this.juke.id); this.jukePlay(open[(i + 1) % open.length]); }
+  jukeTick() {
+    const m = this.audio.ready && this.audio.music; if (!m || !this.juke?.id) return;
+    if (m.song !== null && m.step >= FULL_PASS) { if (this.juke.all) { this.jukeNext(); return; } m.step = 0; }
+    this.ui.jukeTick(m.step / FULL_PASS, (m.step * 15) / m.tempo, (FULL_PASS * 15) / m.tempo, m.pulse());
   }
   quit() { this.save.write(); this.go('bye'); this.audio.music?.stop(0.4); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(() => window.close(), 250); }
   showroom() { // the garage: the craft cruises an empty road under studio light
@@ -136,11 +240,15 @@ class Game {
     if (c === 'od') { this.sim.energy = 100; this.sim.od = 0; this.sim.overdrive(); this.sim.od = 3.4; }
     if (c === 'fx') for (let i = 0; i < 3; i++) setTimeout(() => v.on({ type: 'orb', prism: true, o: { px: p.x + (i - 1) * 1.1, py: 1.2 } }, this.sim), i * 130);
   }
-  key(c) {
+  key(c, e) {
     const s = this.state;
     if (c === 'F11') return true;
-    if (c === 'Escape') { if (s === 'play') this.pause(); else if (s === 'pause') this.resume(); else if (s === 'over') { if (this.level) this.ui.act('levelsOpen'); else this.menu(); } else if (['garage', 'stats', 'settings', 'bye', 'levels', 'upgrades'].includes(s)) { this.audio.back(); this.goBack(); } return true; }
+    if (s === 'photo') { if (c === 'Escape') { this.ui.root.classList.remove('hidden'); this.photoExit(); return true; } return this.photoKey(c, e); }
+    if (c === 'KeyP' && s === 'play') { this.photo(); return true; }
+    if (c === 'Escape') { if (s === 'play') this.pause(); else if (s === 'pause') this.resume(); else if (s === 'over') { if (this.level) this.ui.act('levelsOpen'); else this.menu(); } else if (['garage', 'stats', 'settings', 'bye', 'levels', 'upgrades', 'jukebox', 'ghosts'].includes(s)) { this.audio.back(); this.goBack(); } return true; }
     if (c === 'KeyR' && ['over', 'dying', 'pause'].includes(s)) { this.restart(); return true; }
+    if (c === 'KeyG' && s === 'over' && this.lastGhost) { this.rematch(); return true; }
+    if (c === 'KeyC' && ['play', 'pause', 'dying', 'over'].includes(s)) { this.saveClip(); return s !== 'play'; }
     if (s === 'play') return false;
     if (s === 'dying') return true;
     return this.ui.key(c);
@@ -201,7 +309,7 @@ class Game {
   }
   gate() { // name both worlds while there is still time to choose
     const s = this.sim, ds = s.portal.s - s.dist, near = ds < s.speed * 3;
-    if (s.portal.finish) { this.hud.gate(null); return; }
+    if (s.portal.finish || s.portal.leg) { this.hud.gate(null); return; }
     this.hud.gate(near ? s.portal.worlds.map((w) => WORLDS[w]) : null, s.portalSide);
     if (ds < s.speed * 1.1 && this.gateNear !== s.sector) { this.gateNear = s.sector; if (this.audio.ready) this.audio.approach(); }
   }
@@ -225,7 +333,8 @@ class Game {
     this.input.poll(raw);
     const sim = this.sim, s = this.state; let k = 1;
     if (this.slowT > 0) { this.slowT -= raw; const u = Math.max(0, this.slowT / this.slowDur); k = this.slowmo + (1 - this.slowmo) * (1 - Math.min(1, u * 1.6)) ** 2; }
-    const dt = s === 'pause' || (s === 'settings' && this.back === 'pause') ? 0 : raw * k;
+    const dt = s === 'pause' || s === 'photo' || (s === 'settings' && this.back === 'pause') ? 0 : raw * k;
+    if (s === 'photo') this.photoTick(raw);
     if (dt > 0) {
       if (this.bot) this.bot.update(sim); else if (s === 'play') this.input.update(raw);
       if (sim.alive) sim.update(dt);
@@ -235,17 +344,21 @@ class Game {
     this.events();
     if (this.state === 'play') this.live(raw);
     if (s === 'garage') this.showcase(raw); else this.demoT = 0;
+    if (s === 'jukebox') this.jukeTick();
     if (this.state === 'dying' && (this.dyingT -= raw) <= 0) this.showOver();
 
     const run = this.state === 'play', spd = Math.min(1, Math.max(0, (sim.speed - 40) / 75));
     const heat = sim.mode.heat || 0, intensity = !run ? 0.1 : sim.stretch ? 1 : Math.min(1, sim.dist / 5200 + (sim.mult - 1) * 0.055 + 0.04 + heat * 0.35 + (sim.hyper || sim.surge ? 0.25 : 0));
-    this.audio.update({ running: run || this.state === 'dying', speed: run ? spd : 0.1, od: sim.odBlend, intensity });
+    const juke = this.state === 'jukebox';
+    this.audio.update({ running: run || this.state === 'dying', speed: run ? spd : juke ? 0.55 : 0.1, od: juke ? 0 : sim.odBlend, intensity: juke ? 0.88 : intensity });
     const beat = this.audio.ready && this.audio.music.on ? this.audio.music.pulse() : 0;
-    const mode = ['play', 'pause', 'dying', 'over'].includes(this.state) || (this.state === 'settings' && this.back === 'pause') ? 'game' : this.state === 'garage' ? 'garage' : 'menu';
-    this.view.update(dt, raw, sim, { mode, beat, intensity }); this.view.render();
+    const mode = ['play', 'pause', 'photo', 'dying', 'over'].includes(this.state) || (this.state === 'settings' && this.back === 'pause') ? 'game' : this.state === 'garage' ? 'garage' : 'menu';
+    this.view.update(dt, raw, sim, { mode, beat, intensity }); this.view.render(); this.clips?.frame(raw);
   }
   live(dt) {
-    const sim = this.sim; this.hud.update(sim, dt); this.hints(); this.gate();
+    const sim = this.sim; this.hud.update(sim, dt); this.hints(); this.gate(); this.rec?.tick(sim);
+    if (this.ghost) { const g = this.ghost.at(sim.time, this.gs); g.final = this.ghost.finalDist; g.finished = this.ghost.meta.finished; this.view.ghostState = g; this.hud.ghost(g, sim); }
+    if (sim.mode.id === 'weekly' && this.medalN < 3 && sim.dist >= WEEKLY_MEDALS[this.medalN]) { const k = this.medalN++; this.hud.banner(MEDAL_NAMES[k], `${fmt(WEEKLY_MEDALS[k])} m  +${fmt(MEDAL_FLUX[k])} FLUX once this week`, 'event', ['#e09a5a', '#d8e2f0', '#ffd45c'][k]); if (this.audio.ready) this.audio.unlock(); }
     if (!this.beaten && this.best > 0 && sim.score > this.best) { this.beaten = true; this.hud.cls($('hud'), 'record', true); this.hud.txt('best', 'NEW RECORD'); this.hud.banner('NEW RECORD', `Old best ${fmt(this.best)}`, 'rec'); this.view.on({ type: 'best' }, sim); if (this.audio.ready) this.audio.best(); }
     if (sim.mode.limit) { const n = Math.ceil(sim.timeLeft); if (n <= 10 && n < this.tickN) { this.tickN = n; if (this.audio.ready && n) this.audio.tick(n > 3); } }
     if ((this.checkT += dt) > 0.4) { this.checkT = 0; for (const a of this.prog.check(this.prog.snapshot(sim, this.env))) { this.earned.push(a); this.hud.toast(a.name, a.reward ? `Unlocked ${ITEMS[a.reward[0]].items[a.reward[1]][0]}` : a.desc); if (this.audio.ready) this.audio.unlock(); } }

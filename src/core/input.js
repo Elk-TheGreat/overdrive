@@ -25,6 +25,7 @@ export class Input {
   clear() { this.held.clear(); this.dir = 0; if (this.sim) this.sim.slideEnd(); }
   down(e) {
     const c = e.code, s = this.sim;
+    if (e.target?.matches?.('textarea')) { if (c === 'Escape') this.onKey(c, e); return; } // typing a ghost code
     if (/^(Arrow|Space|Tab|F1$|F3|Slash|Quote)/.test(c) || (s && c !== 'F11' && c !== 'F12' && !e.altKey)) e.preventDefault();
     if (e.repeat) return;
     this.held.add(c);
@@ -47,9 +48,9 @@ export class Input {
     const g = [...(navigator.getGamepads?.() || [])].find((p) => p && p.connected) || null;
     this.pad = g; if (!g) { this.padWas = null; return; }
     const b = (i) => !!g.buttons[i]?.pressed, ax = g.axes[0] || 0, ay = g.axes[1] || 0;
-    const now = { L: b(14) || ax < -0.5, R: b(15) || ax > 0.5, U: b(12) || ay < -0.6, D: b(13) || ay > 0.6, A: b(0), B: b(1), O: b(2) || b(3) || b(5) || b(7), S: b(6), ST: b(9) || b(8) };
+    const now = { L: b(14) || ax < -0.5, R: b(15) || ax > 0.5, U: b(12) || ay < -0.6, D: b(13) || ay > 0.6, A: b(0), B: b(1), O: b(2) || b(3) || b(5) || b(7), S: b(6), ST: b(9), BK: b(8) };
     const was = this.padWas || now; this.padWas = now; const hit = (k) => now[k] && !was[k];
-    if (hit('ST')) this.onKey('Escape', {});
+    if (hit('ST')) this.onKey('Escape', {}); if (hit('BK')) this.onKey('KeyC', {}); // Back / View saves a clip
     const s = this.sim;
     if (s) {
       const dir = now.L ? -1 : now.R ? 1 : 0;

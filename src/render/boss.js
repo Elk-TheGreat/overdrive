@@ -1,4 +1,4 @@
-// The six bosses: big faceted machines that hover over the road ahead, built from primitives like
+// The ten bosses: big faceted machines that hover over the road ahead, built from primitives like
 // everything else. Each part is one mesh; the whole boss moves through shared uniforms.
 import * as THREE from 'three';
 import { U, addMesh, faceted, damp } from './shared.js';
@@ -47,6 +47,33 @@ const MODELS = [
     ...[-1, 1].map((s) => P(geo.oct(0.6), [-9 + s * 1.1, 0.8, 5], [0, 0, 0], 2, 2, 2, [0.9, 0.9])),
     ...[-1, 1].map((s) => P(geo.cone(0.5, 3.4, 4), [-9 + s * 1.5, 2.3, 1.6], [-0.7, 0, -s * 0.5], 0, 0, 1, [0.9, 0.9])),
     ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [P(geo.ico(1.9 - k * 0.13, 1), [-6.4 + k * 2.5, 0, 1 - k * 0.3], [0, 0, 0], 0, 0, 0, [-(k + 1) * 0.8, 0.95]), P(geo.ring(1.95 - k * 0.13, 0.22), [-6.4 + k * 2.5, 0, 1 - k * 0.3], [0, Math.PI / 2, 0], 3, 1.5, 1, [-(k + 1) * 0.8, 0.95])]),
+  ] },
+  { tint: '#ffe14a', glow: '#fffbe0', parts: [ // THE TEMPEST: a storm cloud around a crackling core, hung with lightning rods
+    P(geo.ico(2.4, 1), [0, 0, 1], [0, 0, 0], 2, 1.4, 2),
+    ...[[-4.6, 0.6, 0, 3.4], [4.6, 0.4, 0, 3.4], [-2.4, 2.6, -1, 3], [2.6, 2.8, -1, 3.2], [0, 3.6, -1.6, 3.4], [-7.6, -0.6, -1, 2.4], [7.6, -0.4, -1, 2.6], [0, -2.2, -2, 3]].map(([x, y, z, r], k) => P(geo.ico(r, 1), [x, y, z], [0, 0, 0], 2, 0.15 + k * 0.03, 0, 50 + k + 0.12)),
+    P(geo.ring(6.6, 0.3), [0, 0.5, 0], [Math.PI / 2, 0, 0], 1, 0.9, 1),
+    ...[-6, -2, 2, 6].map((x, k) => P(geo.cone(0.6, 5.5, 4), [x, -5.2 - (k % 2) * 1.2, 0.5], [Math.PI, 0, (k - 1.5) * 0.15], 2, 3, 1, 60 + k + 0.2)),
+  ] },
+  { tint: '#ff8a3a', glow: '#ffe1b8', parts: [ // THE BEHEMOTH: a plated rhino giant, horn first, on four pounding legs
+    P(geo.box(9, 6, 13), [0, 0, 0]), P(geo.box(10, 1.4, 11), [0, 3.4, -0.5]), P(geo.box(6, 4.6, 4.6), [0, 0.6, 8.2]),
+    P(geo.cone(1.5, 5.6, 5), [0, 2.6, 11.6], [Math.PI / 2 - 0.5, 0, 0], 0, 0, 1), P(geo.cone(0.8, 2.6, 5), [0, 4.2, 9.6], [Math.PI / 2 - 0.9, 0, 0], 0, 0, 1),
+    ...[-1, 1].map((s) => P(geo.oct(0.6), [s * 2.2, 1.6, 10.5], [0, 0, 0], 2, 2, 2)),
+    ...[-1, 1].flatMap((s) => [-1, 1].map((f) => P(geo.box(2.4, 5.5, 2.4), [s * 3.6, -5, f * 4.2], [0, 0, 0], 0, 0, 0, [(s + f * 2) * 0.8 + 70, 0.4]))),
+    ...[-1, 1].map((s) => P(geo.box(0.6, 7.5, 0.6), [s * 4.2, 4.6, -3], [0.35, 0, s * 0.25], 0, 0, 1)),
+  ] },
+  { tint: '#ff71ce', glow: '#e0fbff', parts: [ // THE MAINFRAME: a marble bust inside a floating monitor, orbited by pyramids
+    P(geo.box(14, 10, 2.2), [0, 0, -1.4]), P(geo.box(12.6, 8.6, 0.4), [0, 0, -0.2], [0, 0, 0], 0, 0, 1),
+    P(geo.ico(2.6, 1).scale(0.85, 1.05, 0.9), [0, 0.8, 1.6]), P(geo.box(3.6, 1.6, 2.4), [0, -2.4, 1.2]),
+    ...[-1, 1].map((s) => P(geo.box(1.1, 0.35, 0.3), [s * 1, 1.3, 3.8], [0, 0, 0], 0, 0, 2)),
+    ...[0, 1, 2, 3].map((k) => P(geo.cone(1.5, 2.4, 4), [Math.cos(k * 1.571) * 10, Math.sin(k * 1.571) * 7, 1.5], [0, 0, 0], 2, 1.5, k % 2, 80 + k * 1.5 + 0.35)),
+    P(geo.ring(9.5, 0.2), [0, 0, 0], [0, 0, 0], 1, 0.4, 1), P(geo.box(2.4, 3.6, 2.4), [0, -6.6, -1.4]),
+  ] },
+  { tint: '#9dff3a', glow: '#eaffd0', parts: [ // THE BOG KING: a vast gator head, jaws open, with a crown of sunken barrels
+    P(geo.box(10, 3, 14), [0, 0, 0]), P(geo.box(9, 1.6, 9), [0, -2.6, 2.6], [0.35, 0, 0]),
+    ...[-1, 1].map((s) => P(geo.box(3, 2.2, 3), [s * 3.4, 2.2, -3.4])), ...[-1, 1].map((s) => P(geo.oct(0.9), [s * 3.4, 2.8, -1.8], [0, 0, 0], 2, 1, 2)),
+    ...[-3.6, -1.2, 1.2, 3.6].flatMap((x) => [P(geo.cone(0.5, 1.6, 4), [x, -1.8, 6.6], [Math.PI, 0, 0], 0, 0, 1), P(geo.cone(0.5, 1.6, 4), [x * 0.9, -2.4, 6.2], [0.35, 0, 0], 0, 0, 1)]),
+    ...[-1, 0, 1].map((k) => P(geo.cyl(1.1, 1.1, 2.6, 8), [k * 3, 3.2 + (k ? 0 : 0.8), -5.5], [0, 0, k * 0.4], 2, 0.6, k ? 0 : 1, 90 + k + 0.15)),
+    P(geo.cone(1.2, 7, 4), [0, -0.4, -10.5], [-Math.PI / 2, 0, 0], 0, 0, 0, [2, 0.5]),
   ] },
 ];
 

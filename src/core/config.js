@@ -44,8 +44,20 @@ export const MODES = {
     v0: 50, vMax: 108, vLen: 4300, diffOffset: 350, diffLen: 4400,
     startEnergy: 50, shield: 1, regen: 0, lethal: true,
   },
+  weekly: {
+    id: 'weekly', name: 'WEEKLY GAUNTLET', tag: 'One long, hard course a week, the same for everyone.',
+    v0: 52, vMax: 114, vLen: 3800, diffOffset: 1400, diffLen: 4000,
+    startEnergy: 50, shield: 1, regen: 30, lethal: true, gapScale: 0.96,
+  },
 };
-export const MODE_ORDER = ['classic', 'time', 'zen', 'daily'];
+export const MODE_ORDER = ['classic', 'time', 'zen', 'daily', 'weekly'];
+// The Weekly Gauntlet: medals for distance, each paying FLUX once a week.
+export const WEEKLY_MEDALS = [3000, 6000, 9000], MEDAL_NAMES = ['BRONZE', 'SILVER', 'GOLD'], MEDAL_FLUX = [400, 900, 1800];
+export const medalsFor = (dist) => WEEKLY_MEDALS.filter((m) => dist >= m).length;
+export const weekKey = (d = new Date()) => { // ISO week in UTC, so it turns over at the same moment for everyone
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())), day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  const w = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); return `${t.getUTCFullYear()}-W${String(w).padStart(2, '0')}`;
+};
 
 export const DAILY_MODS = [
   { id: 'surge', name: 'SURGE', desc: 'Everything runs 10% faster', apply: (m) => { m.v0 *= 1.1; m.vMax *= 1.08; } },
@@ -63,6 +75,8 @@ export const DIFFS = {
 };
 export const DIFF_ORDER = ['easy', 'medium', 'hard'];
 const LV = (name, world, len, at, phrases, intro, boss = null) => ({ name, world, len, at, phrases, intro, boss });
+// A level across several worlds: gates split the course into equal legs, each a world of its own.
+const LVR = (name, route, len, at, phrases, intro, boss = null) => ({ ...LV(name, route[0], len, at, phrases, intro, boss), route, legs: route.slice(1).map((_, k) => Math.round((len * (k + 1)) / route.length)) });
 export const LEVELS = [
   LV('FIRST LIGHT', 'meridian', 1300, 0, ['scatter', 'hurdles', 'ducks'], 'Go around magenta, jump cyan, slide under violet'),
   LV('LOW TIDE', 'coast', 1500, 150, ['scatter', 'hurdles', 'ducks', 'pits', 'weave'], 'New: pits. Jump the cyan-rimmed gaps'),
@@ -91,28 +105,56 @@ export const LEVELS = [
   LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums'], 'Boss: the Colossus. The end of circuit two', 4),
   // Circuit three: the four newest worlds
   LV('STORMCHASER', 'storm', 3600, 3000, ['lasers', 'drops', 'weave', 'needle', 'rollers', 'pits'], 'Lightning drops blocks from the sky'),
-  LV('GOLDEN PLAINS', 'savanna', 3700, 3100, ['rollers', 'hurdles', 'slalom', 'pendulums', 'popups', 'corridor'], 'The herd is running. Rollers everywhere'),
+  LV('GOLDEN PLAINS', 'savanna', 3700, 3100, ['rollers', 'hurdles', 'slalom', 'pendulums', 'popups', 'corridor'], 'The herd is running. Boss: the Behemoth', 7),
   LV('MALL RAT', 'vapor', 3800, 3200, ['shifters', 'popups', 'mixed', 'squeeze', 'lasers', 'ducks'], 'Nothing in the mall stays put'),
-  LV('BOG BLAST', 'swamp', 3900, 3300, ['pits', 'movers', 'crushers', 'drops', 'weave', 'pendulums'], 'Boss: the Hydra rises from the bayou', 2),
-  LV('SUPERCELL', 'storm', 4200, 3500, ['gauntlet', 'lasers', 'drops', 'rollers', 'squeeze', 'needle', 'shifters'], 'The storm at full strength'),
-  LV('LAST RESORT', 'vapor', 4600, 3800, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums', 'rollers'], 'Boss: the Juggernaut. The final run', 1),
+  LV('BOG BLAST', 'swamp', 3900, 3300, ['pits', 'movers', 'crushers', 'drops', 'weave', 'pendulums'], 'Boss: the Bog King rises from the bayou', 9),
+  LV('SUPERCELL', 'storm', 4200, 3500, ['gauntlet', 'lasers', 'drops', 'rollers', 'squeeze', 'needle', 'shifters'], 'Boss: the Tempest. The storm at full strength', 6),
+  LV('LAST RESORT', 'vapor', 4600, 3800, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums', 'rollers'], 'Boss: the Mainframe. The end of circuit three', 8),
+  // Circuit four: each level crosses several worlds through its own gates
+  LVR('WORLD TOUR', ['meridian', 'coast', 'candy'], 5000, 3000, ['scatter', 'weave', 'hurdles', 'popups', 'rollers', 'drops', 'needle'], 'Three worlds, two gates, one run'),
+  LVR('NIGHT AND DAY', ['haunt', 'cloud', 'caldera'], 5200, 3200, ['squeeze', 'pits', 'drops', 'lasers', 'shifters', 'crushers', 'corridor'], 'Boss: the Manta, above the clouds', 3),
+  LVR('FAR SIDE', ['lunar', 'prism', 'storm'], 5400, 3400, ['hurdles', 'lasers', 'needle', 'slalom', 'shifters', 'drops', 'gauntlet'], 'Moon, crystal, lightning'),
+  LVR('WILD THINGS', ['canopy', 'savanna', 'swamp'], 5600, 3600, ['rollers', 'pendulums', 'pits', 'movers', 'crushers', 'weave', 'popups'], 'Boss: the Serpent in the long grass', 5),
+  LVR('NEON DREAMS', ['vapor', 'sakura', 'hexcore'], 5800, 3800, ['shifters', 'popups', 'mixed', 'squeeze', 'pendulums', 'needle', 'lasers'], 'Pastel, blossom, reactor'),
+  LVR('GRAND FINALE', ['rust', 'dune', 'frost', 'blackline'], 6500, 4000, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums', 'rollers', 'movers'], 'Four worlds. Boss: the Colossus. The very end', 4),
 ];
 // Heat: every level is a notch wilder than the last. It drives the road's twist and sway, how often set
 // pieces come, which ones appear, and the final stretch. Hazard rules never change with it.
-export const levelHeat = (i) => i / (LEVELS.length - 1);
+export const levelHeat = (i) => Math.min(1, i / 29); // circuit four stays at full heat
+export const CIRCUITS = [[0, 12], [12, 24], [24, 30], [30, 36]];
 export const SET_PIECES = [ // [event, first level it appears in (0-based)]
   ['rush', 0], ['boost', 1], ['surge', 2], ['corkscrew', 3], ['hyper', 6], ['stampede', 9],
 ];
 export function levelMode(i, diff) {
-  const L = LEVELS[i], D = DIFFS[diff], heat = levelHeat(i), e = i < 24 ? i : 23 + (i - 23) * 0.4; // circuit three is wilder, not much faster
+  const e = i < 24 ? i : 23 + (Math.min(i, 30) - 23) * 0.4 + Math.max(0, i - 30) * 0.25; // the later circuits are wilder, not much faster
+  return courseMode(LEVELS[i], diff, levelHeat(i), e, { id: 'level', name: `LEVEL ${i + 1}`, level: i });
+}
+function courseMode(L, diff, heat, e, base) {
+  const D = DIFFS[diff];
   return {
-    id: 'level', name: `LEVEL ${i + 1}`, level: i, diff, length: L.len, phrases: L.phrases, boss: L.boss, heat,
-    events: SET_PIECES.filter(([, at]) => i >= at).map(([e]) => e), eventGap: 760 - 330 * heat, // metres between set pieces
+    ...base, diff, length: L.len, phrases: L.phrases, boss: L.boss, heat, route: L.route, legs: L.legs,
+    events: SET_PIECES.filter(([, at]) => (base.level ?? 99) >= at).map(([e]) => e), eventGap: 760 - 330 * heat, // metres between set pieces
     v0: (44 + e * 1.6) * D.speed, vMax: (68 + e * 3.4) * D.speed, vLen: 2600, diffOffset: Math.max(0, L.at + D.diff), diffLen: 4600, gapScale: D.gap,
     startEnergy: 40, shield: D.shield, regen: D.regen, lethal: true,
   };
 }
 // Easy, Medium and Hard for the endless modes. Medium is the mode as it always was; the Daily stays the same for everyone.
+// REMIX: a new course every play, built from the levels' own parts. Each clear raises the rank: longer,
+// hotter, deeper in the curve, with a boss every third rank. A crash ends the streak.
+export const REMIX_OPEN = 11; // finish level 12 to open it
+const REMIX_PHRASES = [...new Set(LEVELS.flatMap((l) => l.phrases))], REMIX_HARD = ['gauntlet', 'squeeze'];
+export function remixCourse(rank, seed, worldIds) {
+  let s = seed >>> 0; const rnd = () => ((s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0) / 4294967296);
+  const pick = (arr, n) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
+  const route = pick(worldIds, 3), pool = REMIX_PHRASES.filter((p) => rank >= 3 || !REMIX_HARD.includes(p));
+  const len = Math.min(5200, 3000 + rank * 200), boss = rank % 3 === 2 ? Math.floor(rnd() * 10) : null;
+  const L = { name: `REMIX ${rank + 1}`, world: route[0], len, phrases: pick(pool, 6 + Math.min(4, rank >> 1)), boss, route, legs: [Math.round(len / 3), Math.round((len * 2) / 3)], at: Math.min(4000, 1600 + rank * 260) };
+  return L;
+}
+export function remixMode(rank, seed, diff, worldIds) {
+  const L = remixCourse(rank, seed, worldIds);
+  return { ...courseMode(L, diff, Math.min(1, 0.45 + rank * 0.08), Math.min(26, 14 + rank * 1.5), { id: 'remix', name: L.name, rank, remixSeed: seed }), course: L };
+}
 export const ENDLESS_DIFF = {
   easy: { speed: 0.86, top: 0.88, gap: 1.2, len: 1.35, shield: 3, regen: 9, penalty: 3, flux: 0.75 },
   medium: { speed: 1, top: 1, gap: 1, len: 1, shield: 1, regen: 16, penalty: 5, flux: 1 },
@@ -155,6 +197,25 @@ export function applyUpgrades(m, up = {}) {
   m.odTime = OD.time + 0.5 * l('core'); m.odTier = l('core'); m.odMax = OD.maxTime + 0.8 * l('core');
   m.startEnergy = Math.min(100, m.startEnergy + 8 * l('charge'));
   m.comboTime = COMBO_TIME + 0.35 * l('keeper');
+  return m;
+}
+// Craft: shapes with small trade-offs, unlocked through play. Like upgrades, they sit out the Daily and Weekly.
+export const CRAFTS = {
+  vector: { name: 'VECTOR', desc: 'Balanced. Nothing to give up' },
+  dart: { name: 'DART', desc: 'Lane changes 25% quicker; pickup range 10% smaller', lane: 1.25, magnet: 0.9 },
+  manta: { name: 'MANTA', desc: 'Pickup range 25% wider; combo window 0.4 s shorter', magnet: 1.25, combo: -0.4 },
+  bulwark: { name: 'BULWARK', desc: 'Shield recharges 30% faster; OVERDRIVE 1 s shorter', regen: 0.7, od: -1 },
+  phantom: { name: 'PHANTOM', desc: 'Near misses pay 50% more score and energy; orbs charge 15% less', near: 1.5, orbE: 0.85 },
+  comet: { name: 'COMET', desc: 'OVERDRIVE lasts 1.5 s longer; energy charges 10% slower', od: 1.5, energy: 0.9 },
+};
+export const EQUAL_MODES = ['daily', 'weekly']; // the same for everyone: no upgrades, no craft perks
+export function applyCraft(m, id) {
+  const c = CRAFTS[id]; if (!c || EQUAL_MODES.includes(m.id)) return m;
+  m.laneK = c.lane || 1; m.magnet = (m.magnet || 1) * (c.magnet || 1); m.comboTime = (m.comboTime || COMBO_TIME) + (c.combo || 0);
+  if (m.regen && c.regen) m.regen *= c.regen;
+  if (c.od) { m.odTime = (m.odTime || OD.time) + c.od; m.odMax = (m.odMax || OD.maxTime) + c.od; }
+  if (c.near) { m.nearMul = (m.nearMul || 1) * c.near; m.nearE = c.near; }
+  m.orbE = c.orbE || 1; m.energyMul = (m.energyMul || 1) * (c.energy || 1);
   return m;
 }
 export const fluxFor = (run) => Math.floor((run.score / 2500 + run.dist / 45) * (run.mode === 'zen' ? 0.5 : 1) * (HAS_DIFF.includes(run.mode) ? ENDLESS_DIFF[run.diff || 'medium'].flux : 1));

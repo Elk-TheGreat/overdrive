@@ -23,6 +23,51 @@ function blade(pts, thick, emissive = 0) { // flat convex plate: pts in order, e
   return { pos, glow };
 }
 
+const pod = (s, z0 = -0.25, z1 = 1.15, w = 0.15, x = 0.5) => loft([[z0, 0.04, 0.34, 0.28, 0.22, s * x], [z0 + 0.4, w, 0.42, 0.28, 0.14, s * x], [z1 - 0.2, w, 0.4, 0.28, 0.16, s * x], [z1, w * 0.73, 0.36, 0.28, 0.2, s * x]], 0, 1);
+const fin = (s, x, z0, z1, h, lean = 0.45, y = 0.38) => { const f = blade([[0, 0, z0], [0, 0, z1], [h, 0, z1 + 0.2], [h, 0, z1 - 0.08]], 0.018); for (let i = 0; i < f.pos.length; i += 3) { const [u, t] = [f.pos[i], f.pos[i + 1]]; f.pos[i] = s * (x + u * lean + t); f.pos[i + 1] = y + u * 0.9; } return f; };
+const build = (parts) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.pos), 3)); g.setAttribute('glow', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.glow), 1)); return faceted(g); };
+// Each craft: a hull, a canopy (glow .55), engines ending near z 1.1 at x -0.5, 0 and 0.5 where the flames sit.
+const CRAFT_GEO = {
+  vector: () => shipGeometry(),
+  dart: () => { // a long needle with small forward-swept wings
+    const p = [loft([[-2.45, 0.02, 0.2, 0.17, 0.15], [-1.6, 0.12, 0.31, 0.21, 0.13], [-0.4, 0.21, 0.44, 0.26, 0.1], [0.7, 0.23, 0.43, 0.26, 0.12], [1.1, 0.17, 0.36, 0.27, 0.17]], 0, 1),
+      loft([[-1.25, 0.02, 0.33, 0.31, 0.3], [-0.8, 0.1, 0.5, 0.4, 0.36], [-0.1, 0.1, 0.52, 0.42, 0.36], [0.35, 0.02, 0.44, 0.4, 0.36]], 0.55)];
+    for (const s of [-1, 1]) p.push(blade([[s * 0.2, 0.25, 0.35], [s * 0.98, 0.2, -0.2], [s * 1.04, 0.2, 0.08], [s * 0.24, 0.25, 0.85]], 0.022), blade([[s * 0.95, 0.2, -0.24], [s * 1.06, 0.2, -0.22], [s * 1.08, 0.2, 0.1], [s * 1.0, 0.2, 0.1]], 0.04, 1),
+      pod(s, 0.1, 1.15, 0.12), fin(s, 0.36, 0.55, 1.05, 0.5, 0.2));
+    return build(p);
+  },
+  manta: () => { // a wide, flat ray
+    const p = [loft([[-1.7, 0.04, 0.22, 0.2, 0.17], [-0.9, 0.3, 0.36, 0.24, 0.12], [0.3, 0.4, 0.4, 0.26, 0.1], [1.1, 0.3, 0.34, 0.26, 0.15]], 0, 1),
+      loft([[-0.8, 0.02, 0.36, 0.34, 0.32], [-0.35, 0.16, 0.54, 0.44, 0.38], [0.25, 0.14, 0.55, 0.45, 0.38], [0.7, 0.03, 0.46, 0.43, 0.38]], 0.55)];
+    for (const s of [-1, 1]) p.push(blade([[s * 0.3, 0.25, -1.2], [s * 1.62, 0.17, 0.42], [s * 1.5, 0.17, 0.9], [s * 0.35, 0.25, 0.95]], 0.03), blade([[s * 1.5, 0.17, 0.3], [s * 1.66, 0.17, 0.42], [s * 1.55, 0.17, 0.95], [s * 1.47, 0.17, 0.92]], 0.045, 1),
+      blade([[s * 0.4, 0.27, -1.0], [s * 1.2, 0.21, 0.15], [s * 1.12, 0.21, 0.2], [s * 0.38, 0.27, -0.9]], 0.02, 1), pod(s, 0.05, 1.12, 0.13), fin(s, 0.42, 0.5, 1.0, 0.36, 0.3));
+    return build(p);
+  },
+  bulwark: () => { // squat and armoured
+    const p = [loft([[-1.75, 0.22, 0.34, 0.28, 0.14], [-1.25, 0.46, 0.56, 0.34, 0.06], [0.45, 0.52, 0.62, 0.34, 0.06], [1.12, 0.44, 0.56, 0.34, 0.1]], 0, 1),
+      loft([[-1.05, 0.02, 0.58, 0.56, 0.54], [-0.65, 0.16, 0.76, 0.66, 0.58], [-0.1, 0.16, 0.78, 0.68, 0.58], [0.25, 0.03, 0.7, 0.66, 0.58]], 0.55)];
+    for (const s of [-1, 1]) p.push(blade([[s * 0.5, 0.32, -1.1], [s * 0.86, 0.3, -0.6], [s * 0.9, 0.3, 0.9], [s * 0.52, 0.32, 1.0]], 0.09), blade([[s * 0.86, 0.33, -0.55], [s * 0.93, 0.33, -0.5], [s * 0.95, 0.33, 0.85], [s * 0.88, 0.33, 0.88]], 0.05, 1),
+      pod(s, -0.2, 1.16, 0.2, 0.55), fin(s, 0.3, 0.45, 0.95, 0.32, 0.15, 0.6));
+    return build(p);
+  },
+  phantom: () => { // two hulls joined by one wing
+    const p = [loft([[-0.95, 0.02, 0.42, 0.4, 0.38], [-0.5, 0.15, 0.6, 0.48, 0.38], [0.2, 0.15, 0.6, 0.48, 0.38], [0.7, 0.04, 0.5, 0.46, 0.38]], 0.55),
+      loft([[-0.6, 0.1, 0.4, 0.34, 0.3], [0.9, 0.12, 0.42, 0.34, 0.3], [1.1, 0.1, 0.38, 0.32, 0.3]], 0, 1)];
+    for (const s of [-1, 1]) p.push(loft([[-2.0, 0.02, 0.25, 0.22, 0.2, s * 0.55], [-1.3, 0.13, 0.36, 0.25, 0.12, s * 0.55], [0.6, 0.17, 0.4, 0.26, 0.1, s * 0.55], [1.15, 0.13, 0.36, 0.27, 0.16, s * 0.55]], 0, 1),
+      blade([[s * 0.1, 0.3, -0.5], [s * 0.5, 0.3, -0.7], [s * 0.6, 0.3, 0.5], [s * 0.1, 0.3, 0.7]], 0.025), blade([[s * 0.68, 0.24, -0.3], [s * 1.25, 0.2, 0.55], [s * 1.2, 0.2, 0.85], [s * 0.68, 0.24, 0.75]], 0.022),
+      blade([[s * 1.18, 0.2, 0.5], [s * 1.28, 0.2, 0.56], [s * 1.24, 0.2, 0.9], [s * 1.16, 0.2, 0.86]], 0.04, 1), fin(s, 0.55, 0.5, 1.0, 0.45, -0.35, 0.4));
+    return build(p);
+  },
+  comet: () => { // three engines and long swept wings with burning edges
+    const p = [loft([[-2.1, 0.02, 0.22, 0.19, 0.16], [-1.3, 0.16, 0.36, 0.23, 0.12], [-0.2, 0.26, 0.48, 0.28, 0.08], [0.75, 0.3, 0.5, 0.28, 0.08], [1.18, 0.24, 0.44, 0.3, 0.12]], 0, 1),
+      loft([[-1.0, 0.02, 0.4, 0.38, 0.36], [-0.55, 0.13, 0.58, 0.47, 0.4], [0.05, 0.13, 0.6, 0.48, 0.4], [0.55, 0.03, 0.5, 0.46, 0.4]], 0.55)];
+    for (const s of [-1, 1]) p.push(blade([[s * 0.28, 0.27, -0.5], [s * 1.3, 0.2, 0.85], [s * 1.22, 0.2, 1.1], [s * 0.3, 0.27, 0.95]], 0.025), blade([[s * 0.3, 0.29, -0.55], [s * 1.33, 0.22, 0.82], [s * 1.28, 0.22, 0.86], [s * 0.27, 0.29, -0.45]], 0.03, 1),
+      pod(s, -0.4, 1.18, 0.17), fin(s, 0.38, 0.6, 1.08, 0.55, 0.6));
+    return build(p);
+  },
+};
+export const craftGeometry = (id) => (CRAFT_GEO[id] || CRAFT_GEO.vector)();
+
 function shipGeometry() {
   const parts = [
     loft([[-1.95, 0.02, 0.2, 0.18, 0.16], [-1.2, 0.17, 0.34, 0.22, 0.12], [-0.3, 0.3, 0.5, 0.28, 0.08], [0.6, 0.32, 0.48, 0.28, 0.1], [1.05, 0.2, 0.38, 0.28, 0.16]], 0, 1),
@@ -62,7 +107,7 @@ export class Ship {
     const place = 'uniform mat4 uM; vec3 ship(vec3 p){ return (uM*vec4(p,1.)).xyz; }';
     this.meshes = [];
     this.paint = { uHull: { value: new THREE.Color() }, uS1: { value: new THREE.Color() }, uS2: { value: new THREE.Color() }, uPaint: { value: new THREE.Vector3(-1, 0, 0) }, uShow: { value: 0 } };
-    const body = addMesh(scene, shipGeometry(), {
+    const body = this.body = addMesh(scene, shipGeometry(), {
       uniforms: { uM: this.m, uHeat: this.heat, uVis: this.vis, uShield: this.shield, ...this.paint }, side: THREE.DoubleSide,
       vs: place + /* glsl */ `attribute vec3 bary; attribute float glow; varying vec3 vB, vN, vW, vL; varying float vG;
         void main(){ vL = position; vB = bary; vG = glow; vN = mat3(uM)*normal; vW = ship(position); gl_Position = place(vW); }`,
@@ -148,6 +193,7 @@ export class Ship {
     u.uHull.value.set(p[2]); u.uS1.value.set(p[3]); u.uS2.value.set(p[4]);
     u.uPaint.value.set(p[5], { 4: 0.9, 0: 0.35, 7: 0.15, 6: 0.1 }[p[5]] ?? 0.3, 0);
   }
+  setCraft(id) { if (this.craft === id) return; this.craft = id; const g = craftGeometry(id), o = this.body.geometry; this.body.geometry = g; this.body.userData.mirror.geometry = g; o.dispose(); }
   setTrail(id) { this.t = TRAILS[id] || TRAILS.ion; this.tStyle.value = this.t.style; this.tg.setDrawRange(0, this.t.off.length * SEG * 6); }
   reset() { this.hist.length = 0; }
 
@@ -187,3 +233,30 @@ export class Ship {
   }
 }
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3();
+
+// A rival's ghost: the same hull as a see-through hologram, placed where the recorded run was at this moment.
+export class GhostShip {
+  constructor(scene) {
+    this.m = { value: new THREE.Matrix4() }; this.fade = { value: 0 }; this.craft = null;
+    this.mesh = addMesh(scene, craftGeometry('vector'), {
+      uniforms: { uM: this.m, uFade: this.fade }, ...ADD, side: THREE.DoubleSide,
+      vs: /* glsl */ `uniform mat4 uM; attribute vec3 bary; attribute float glow; varying vec3 vB, vN, vW, vL; varying float vG;
+        void main(){ vL = position; vB = bary; vG = glow; vN = mat3(uM)*normal; vW = (uM*vec4(position,1.)).xyz; gl_Position = place(vW); }`,
+      fs: /* glsl */ `varying vec3 vB, vN, vW, vL; varying float vG; uniform float uFade;
+        void main(){ if(uFade < .01) discard;
+          vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float fr = pow(1. - abs(dot(n, v)), 2.);
+          vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.5 + .02, vB); float e = 1. - min(l.x, min(l.y, l.z));
+          float scan = .55 + .45*step(.5, fract(vL.z*5. - uTime*2.5));
+          vec3 c = mix(vec3(.45,.95,1.), uB, .3)*(fr*1.4 + e*1.3 + .12)*scan + vec3(1.,.5,.85)*smoothstep(.7, 1., vG)*1.2;
+          gl_FragColor = vec4(fog(c, 420.)*uFade, 1.); }`,
+    }, { reflect: false, order: 7 });
+  }
+  setCraft(id) { if (this.craft === id) return; this.craft = id; const o = this.mesh.geometry; this.mesh.geometry = craftGeometry(id); o.dispose(); }
+  update(g, sim, time) { // g: the ghost's state from GhostPlayer.at, or null
+    if (!g) { this.fade.value = 0; return; }
+    const dz = g.dist - sim.dist, dx = g.x - sim.p.x, near = Math.min(1, Math.max(0, (Math.abs(dz) - 1.5) / 5, (Math.abs(dx) - 0.9) / 1.4)); // thins out when it sits on top of you
+    this.fade.value = g.done ? Math.max(0, this.fade.value - 0.03) : Math.max(0.18, near) * (dz < -9 ? 0 : 1) * Math.min(1, (330 - dz) / 60);
+    const sl = g.slide ? 0.6 : 1;
+    this.m.value.compose(V.set(g.x, g.y + (g.slide ? 0.02 : 0.3 + Math.sin(time * 5 + 1) * 0.03), -dz), Q.identity(), S.set(1.12, 1.12 * sl, 1.08));
+  }
+}

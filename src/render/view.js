@@ -8,7 +8,7 @@ import { Entities } from './entities.js';
 import { Bosses } from './boss.js';
 import { Warp } from './warp.js';
 import { POWERS } from '../game/generator.js';
-import { Ship } from './ship.js';
+import { Ship, GhostShip } from './ship.js';
 import { Particles, SHAPE } from './particles.js';
 import { toKmh } from '../core/config.js';
 import { WORLDS } from '../game/worlds.js';
@@ -38,7 +38,7 @@ export class View {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.r.outputColorSpace = THREE.LinearSRGBColorSpace; // the composite pass encodes sRGB itself
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 1200);
-    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); this.ents = new Entities(this.scene); this.boss = new Bosses(this.scene); this.warp = new Warp(this.scene); this.ship = new Ship(this.scene); this.parts = new Particles(this.scene);
+    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); this.ents = new Entities(this.scene); this.boss = new Bosses(this.scene); this.warp = new Warp(this.scene); this.ship = new Ship(this.scene); this.ghost = new GhostShip(this.scene); this.parts = new Particles(this.scene);
     this.post = new Post(this.r);
     this.fx = { trauma: 0, flash: 0, flashC: WHITE, shock: 0, shockR: 9, punch: 0, hurt: 0, kick: 0, chroma: 0 };
     this.opt = { blur: 0.25, shake: 0.5, flash: 0.6, bloom: 0.45, fov: 66 };
@@ -48,10 +48,11 @@ export class View {
     this.setOD('hyperlight');
   }
   setOD(id) { this.odStyle = OD_STYLES[id] || OD_STYLES.hyperlight; this.post.u.uStyle.value = this.odStyle.style; this.post.u.uTint.value.copy(this.odStyle.tint); }
-  equip(e) { this.env.set(e.env); this.ship.setPaint(e.paint); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
+  equip(e) { this.env.set(e.env); this.ship.setPaint(e.paint); this.ship.setCraft(e.craft); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
   configure(s) {
     const q = this.q = QUALITY[s.quality] || QUALITY.high;
-    Object.assign(this.opt, { blur: s.blur, shake: s.shake, flash: s.flash, bloom: s.bloom, fov: s.fov });
+    Object.assign(this.opt, { blur: s.blur, shake: s.shake, flash: s.calm ? Math.min(s.flash, 0.2) : s.flash, bloom: s.bloom, fov: s.fov });
+    this.calm = !!s.calm; U.uCalm.value = this.calm ? 1 : 0; U.uCB.value = s.cb ? 1 : 0; this.post.u.uCalm.value = U.uCalm.value;
     this.post.configure({ samples: s.blur > 0.01 ? q.samples : 1, msaa: q.msaa, bloom: s.bloom > 0.01 });
     this.parts.density = q.particles; this.env.floor.u.uGloss.value = q.reflect ? 1 : 0;
     this.reflect = this.portals.reflect = q.reflect; for (const m of mirrors) m.visible = q.reflect;
@@ -150,10 +151,10 @@ export class View {
   // mode: 'game' | 'menu' | 'garage'
   update(dt, raw, sim, { mode, beat, intensity }) {
     const f = this.fx, o = this.opt, p = sim.p, od = sim.odBlend, cam = this.cam;
-    this.time += dt; U.uTime.value = this.time; U.uDist.value = sim.dist; U.uBeat.value = beat;
+    this.time += dt; U.uTime.value = this.time; U.uDist.value = sim.dist; U.uBeat.value = beat * (this.calm ? 0.2 : 1);
     const spd = Math.min(1, Math.max(0, (toKmh(sim.speed) - 330) / 820));
     U.uSpeed.value = damp(U.uSpeed.value, spd, 6, raw);
-    const flicker = sim.od > 0 && sim.od < 1.2 ? 0.82 + 0.18 * Math.sin(this.time * 15) : 1;
+    const flicker = sim.od > 0 && sim.od < 1.2 && !this.calm ? 0.82 + 0.18 * Math.sin(this.time * 15) : 1;
     U.uOD.value = od * flicker;
     // Level heat: later levels bend harder, sway, and thump with the music. The road at the player stays level.
     const game0 = mode === 'game', heat = game0 ? sim.mode.heat || 0 : 0;
@@ -164,7 +165,7 @@ export class View {
     if (this.ents.skinId !== this.env.id) this.ents.setSkin(this.env.id);
     U.uLevel.value = heat;
     this.ents.update(sim, this.time, mode === 'garage' ? this.cam.position : null); this.portals.update(mode === 'game' ? sim.portal : null, sim.dist, look, sim.portalSide);
-    this.ship.update(dt, sim, { time: this.time, visible: !this.dead });
+    this.ship.update(dt, sim, { time: this.time, visible: !this.dead }); this.ghost.update(game0 && this.ghostState ? this.ghostState : null, sim, this.time);
     this.bossPos = this.boss.update(dt, sim, p); this.warp.update(dt, sim, this.ship.group, this.odStyle.pal);
 
     // continuous emission: slide sparks, overdrive embers
@@ -201,26 +202,32 @@ export class View {
     cam.rotateZ((-p.vx * 0.0024 + f.kick * 0.035 * o.shake) * e + Math.sin(t * 1.3) * 0.035 * s);
     const wide = Math.min(1, (this.w / this.h) / 1.6);
     cam.fov = (46 + (o.fov - 46) * e) - (46 - (this.gF || 46)) * g * (1 - e) + e * (U.uSpeed.value * 9 + od * 12 - f.punch * 4.5 * (f.punch > 0 ? 1 : 0.6)) + (1 - wide) * 14;
-    cam.fov += e * (beat * heat * 3.2 + this.hyper * 9 + this.stretchK * 2);
+    cam.fov += e * (U.uBeat.value * heat * 3.2 + this.hyper * 9 + this.stretchK * 2);
     cam.fov = Math.max(30, Math.min(128, cam.fov));
     this.offset = (1 - e) * (this.w > 900 ? 0.17 + g * 0.07 : 0.05);
     if (this.offset > 0.002) cam.setViewOffset(this.w, this.h, -this.w * this.offset, 0, this.w, this.h); else if (cam.view) cam.clearViewOffset();
+    if (this.photo) { // photo mode: a free orbit around the frozen craft
+      const ph = this.photo, sg = this.ship.group; pT.set(sg.x, sg.y + 0.45, 0);
+      cam.position.set(pT.x + Math.sin(ph.yaw) * Math.cos(ph.pitch) * ph.dist, pT.y + Math.sin(ph.pitch) * ph.dist, pT.z + Math.cos(ph.yaw) * Math.cos(ph.pitch) * ph.dist);
+      cam.position.y = Math.max(0.12, cam.position.y); cam.lookAt(pT); cam.rotateZ(ph.roll); cam.fov = ph.fov; if (cam.view) cam.clearViewOffset();
+    }
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
 
     // composite
     const u = this.post.u;
     vp.set(U.uCurve.value.x * 14400, 1.2 + U.uCurve.value.y * 14400, -120).project(cam);
     const cl = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(2, v)) : 0.5); u.uCenter.value.set(cl(vp.x * 0.5 + 0.5), cl(vp.y * 0.5 + 0.5));
-    u.uTime.value = this.time; u.uOD.value = od; u.uBloom.value = o.bloom * (0.62 + od * 0.3 + beat * (0.05 + heat * 0.1) + this.stretchK * 0.08);
+    u.uTime.value = this.time; u.uOD.value = od; u.uBloom.value = o.bloom * (0.62 + od * 0.3 + U.uBeat.value * (0.05 + heat * 0.1) + this.stretchK * 0.08);
     u.uBlur.value = o.blur * e * (U.uSpeed.value * 0.16 + od * 0.2 + this.hyper * 0.15 + Math.max(0, f.punch) * 0.06);
     u.uChroma.value = (0.0004 + U.uSpeed.value * 0.0006 + od * 0.003 + f.chroma * 0.011) * (od > 0.2 && this.odStyle.style === 2 ? 1.8 : 1);
     u.uFlash.value.set(f.flashC.r, f.flashC.g, f.flashC.b, Math.min(0.85, f.flash * o.flash)); u.uHurt.value = f.hurt * (0.3 + 0.7 * o.flash);
     u.uShock.value.set(this.scr(0), this.scr(1), f.shockR, f.shock);
-    u.uRain.value = damp(u.uRain.value, sim.od > 0 && sim.odTier >= 4 ? 1 : Math.max(this.hyper * 0.8, this.stretchK * heat * 0.7), 4, raw); this.nova = damp(this.nova || 0, sim.od > 0 && sim.odTier >= 5 ? od : 0, 3, raw); u.uNova.value = this.nova * Math.min(1, o.flash * 2 + 0.3);
+    u.uRain.value = damp(u.uRain.value, sim.od > 0 && sim.odTier >= 4 ? 1 : Math.max(this.hyper * 0.8, this.stretchK * heat * 0.7), 4, raw); this.nova = damp(this.nova || 0, sim.od > 0 && sim.odTier >= 5 ? od : 0, 3, raw); u.uNova.value = this.nova * Math.min(1, o.flash * 2 + (this.calm ? 0 : 0.3));
     u.uSat.value = damp(u.uSat.value, this.dead ? 0.25 : (this.env.air.mesh.visible ? 1.25 : 1) * (1 - sim.warpBlend * 0.35), 3, raw); u.uWarp.value = sim.warpBlend;
   }
   scr(i) { if (!i) { vs.set(this.ship.group.x, this.ship.group.y + 0.3, 0).project(this.cam); return vs.x * 0.5 + 0.5; } return vs.y * 0.5 + 0.5; }
   render() { this.post.render(this.scene, this.cam); }
+  snap() { this.render(); return new Promise((ok) => this.r.domElement.toBlob(ok, 'image/png')); } // read back in the same task as the draw
   // Draw every effect once behind the boot cover: drivers build pipelines on first use, not on compile.
   warm() {
     this.r.compile(this.scene, this.cam);
@@ -231,4 +238,4 @@ export class View {
     this.portals.show(false); this.env.set(id); this.boss.off();
   }
 }
-const pM = new THREE.Vector3(), pG = new THREE.Vector3(), lM = new THREE.Vector3(), lG = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();
+const pT = new THREE.Vector3(), pM = new THREE.Vector3(), pG = new THREE.Vector3(), lM = new THREE.Vector3(), lG = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();

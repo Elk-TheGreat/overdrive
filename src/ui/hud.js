@@ -15,7 +15,7 @@ export class Hud {
       <div class="h-tl"><div class="lab">SCORE</div><div class="h-score" data-h="score">0</div>
         <div class="h-best"><i data-h="bestbar"></i></div><div class="h-bestt" data-h="best"></div></div>
       <div class="h-tr"><div class="lab" data-h="sector">WORLD 1</div><div class="h-dist"><b data-h="dist">0</b><span>M</span></div></div>
-      <div class="h-time" data-h="time"></div>
+      <div class="h-time" data-h="time"></div><div class="h-ghost" data-h="ghost"></div>
       <div class="h-bl"><div class="h-speed"><b data-h="speed">0</b><span>KM/H</span></div><div class="h-sbar"><i data-h="sbar"></i></div></div>
       <div class="h-br" data-h="cbox"><div class="h-mult" data-h="mult">x1</div><div class="h-combo"><b data-h="combo">0</b> COMBO</div>
         <div class="h-cbar"><i data-h="cbar"></i></div><div class="h-nbar"><i data-h="nbar"></i></div></div>
@@ -77,6 +77,11 @@ export class Hud {
     const g = this.e.gate, id = worlds ? worlds[0].id + worlds[1].id : '';
     if (this.c.gate !== id) { this.c.gate = id; if (worlds) worlds.forEach((w, i) => { g.children[i].style.setProperty('--c', w.tint); g.children[i].innerHTML = `<b>${w.name}</b><span>${w.genre}</span>`; }); g.classList.toggle('show', !!worlds); }
     if (worlds && this.c.gside !== side) { this.c.gside = side; g.children[0].classList.toggle('on', side === 0); g.children[1].classList.toggle('on', side === 1); }
+  }
+  ghost(g, sim) { // the gap to a ghost: metres ahead or behind, or where it went out
+    const e = this.e.ghost; if (!g) { this.cls(e, 'show', false); return; } this.cls(e, 'show', true);
+    if (g.done) { this.txt('ghost', g.finished ? 'GHOST FINISHED' : `GHOST OUT AT ${fmt(g.final)} M`); this.cls(e, 'ahead', !g.finished); return; }
+    const gap = Math.round(sim.dist - g.dist); this.txt('ghost', `GHOST  ${gap >= 0 ? '+' : ''}${fmt(gap)} M`); this.cls(e, 'ahead', gap >= 0);
   }
   struck() { const b = this.e.bossbar; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }
   bannerOn() { return performance.now() < this.bannerT; }

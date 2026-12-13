@@ -183,4 +183,37 @@ console.log('ALL PASSED');
   assert.equal(skies.size, WORLD_IDS.length, 'two worlds share a sky'); assert.equal(pats.size, WORLD_IDS.length, 'two worlds share a hazard pattern');
   console.log(`worlds: all ${WORLD_IDS.length} complete, each with its own sky, song and hazard look; ${LEVELS.length} levels`);
 }
+// This build: Circuit IV world gates, Remix courses, the Weekly Gauntlet, craft perks and ghost codes.
+{
+  const C = await import('../src/core/config.js'), { WORLD_IDS } = await import('../src/game/worlds.js'), G = await import('../src/game/ghost.js');
+  const drive = (mode, seed, world, dt = 1 / 60) => { const s = new Sim(mode, seed, world), b = new Bot(), seen = [world]; let hits = 0, downs = 0;
+    while (s.alive && !s.over && s.time < 500) { b.update(s); s.update(dt); for (const e of s.events) { if (e.type === 'hit' || e.type === 'death') hits++; if (e.type === 'portal') seen.push(e.world); if (e.type === 'bossDown') downs++; } s.events.length = 0; }
+    return { s, seen, hits, downs }; };
+  // Circuit IV: each level visits its worlds in order through its own gates, and the gates are clear of hazards
+  for (let i = 30; i < LEVELS.length; i++) {
+    const L = LEVELS[i], m = levelMode(i, 'medium'), g = new Generator(m, levelSeed(i)); g.ensure(m.length + 200);
+    for (const p of L.legs) assert.equal(g.obstacles.filter((o) => o.s + o.len > p - 60 && o.s < p + 45).length, 0, `hazard at a gate on level ${i + 1}`);
+    const r = drive(m, levelSeed(i), L.world); assert.deepEqual(r.seen, L.route, `level ${i + 1} route`);
+  }
+  // Remix: 60 courses across ranks and difficulties are all clearable, with any boss brought down; the same seed builds the same course
+  let rx = 0, rb = 0;
+  for (let rank = 0; rank < 12; rank++) for (let k = 0; k < 5; k++) { const seed = (rank * 7919 + k * 104729 + 3) >>> 0, d = DIFF_ORDER[k % 3], m = C.remixMode(rank, seed, d, WORLD_IDS), r = drive(m, seed, m.course.world, [1 / 30, 1 / 60, 1 / 144][k % 3]);
+    assert.ok(r.s.finished && !r.hits, `remix rank ${rank} seed ${seed} ${d} not cleared (${r.hits} hits at ${r.s.dist | 0} m)`); assert.deepEqual(r.seen, m.route); if (m.boss != null) { rb++; assert.equal(r.downs, 1, 'remix boss not brought down'); } rx++; }
+  assert.deepEqual(C.remixCourse(4, 99, WORLD_IDS), C.remixCourse(4, 99, WORLD_IDS));
+  assert.ok(!C.remixCourse(0, 5, WORLD_IDS).phrases.some((p) => ['gauntlet', 'squeeze'].includes(p)), 'rank 1 remix should skip the hardest phrases');
+  // Weekly: one key per ISO week, medals count by distance, no craft perks
+  assert.equal(C.weekKey(new Date(Date.UTC(2026, 11, 13))), '2026-W50'); assert.equal(C.weekKey(new Date(Date.UTC(2027, 0, 1))), '2026-W53'); assert.equal(C.weekKey(new Date(Date.UTC(2026, 0, 1))), '2026-W01');
+  assert.deepEqual([2999, 3000, 6500, 9001].map(C.medalsFor), [0, 1, 2, 3]);
+  assert.equal(C.applyCraft({ ...MODES.weekly }, 'dart').laneK, undefined); assert.equal(C.applyCraft({ ...MODES.classic }, 'dart').laneK, 1.25);
+  { const wk = drive({ ...MODES.weekly }, 4242, 'meridian'); assert.ok(wk.s.dist > 2000 && !wk.hits, `weekly should be survivable for a clean pilot (${wk.s.dist | 0} m, ${wk.hits} hits)`); }
+  // Craft: every perk keeps courses clean (lane-change speed and pickup range never make a course impossible)
+  for (const c of Object.keys(C.CRAFTS)) for (const i of [5, 20, 33]) { const m = C.applyCraft(levelMode(i, 'hard'), c), r = drive(m, levelSeed(i), LEVELS[i].world, 1 / 60); assert.ok(r.s.finished && !r.hits, `craft ${c} on level ${i + 1}`); }
+  // Ghosts: a run packs to bytes and back to within 5 cm, and a share code round-trips
+  { const s = new Sim({ ...MODES.classic }, 77), b = new Bot(), rec = new G.Recorder(); while (s.alive && s.time < 60) { b.update(s); s.update(1 / 60); rec.tick(s); s.events.length = 0; }
+    const saved = G.saveGhost({ v: 1, kind: 'endless', id: 'classic', diff: 'medium', seed: 77, world: 'meridian', score: 1 }, rec), gp = G.loadGhost(saved);
+    for (let i = 0; i < rec.n; i += 37) { const o = gp.at(i / G.GHOST_HZ); assert.ok(Math.abs(o.dist - rec.d[i]) < 0.06 && Math.abs(o.x - rec.x[i]) < 0.06, 'ghost sample drifted'); }
+    const code = await G.shareCode(saved), back = await G.readCode(code); assert.equal(back.path, saved.path); assert.equal(back.seed, 77);
+    await assert.rejects(G.readCode('nonsense')); await assert.rejects(G.readCode(code.slice(0, 40)));
+    console.log(`this build: Circuit IV routes clean; ${rx} remix courses cleared (${rb} with bosses); weekly and craft checks pass; a 60 s ghost is ${saved.path.length} chars saved, a ${code.length}-char share code`); }
+}
 console.log('ALL PASSED (with levels)');

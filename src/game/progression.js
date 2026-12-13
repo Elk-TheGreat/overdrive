@@ -1,5 +1,5 @@
 // Achievements and the cosmetics they unlock. Every unlock is a feat of skill, never a grind.
-import { dailyKey, LEVELS, DIFF_ORDER, STAR_ORBS, bestKey } from '../core/config.js';
+import { dailyKey, weekKey, medalsFor, MEDAL_FLUX, LEVELS, DIFF_ORDER, STAR_ORBS, bestKey, CRAFTS } from '../core/config.js';
 import { WORLDS } from './worlds.js';
 
 const A = (id, name, desc, goal, value, reward = null) => ({ id, name, desc, goal, value, reward });
@@ -35,7 +35,13 @@ export const ACHIEVEMENTS = [
   A('titan', 'TITAN FALL', 'Bring down two bosses in one run', 2, (r) => r.bosses || 0, ['paint', 'royal']),
   A('showtime', 'SHOWTIME', 'Clear 6 events in one run', 6, (r) => r.events || 0, ['paint', 'sunset']),
   A('powertrip', 'POWER TRIP', 'Collect 6 power-ups in one run', 6, (r) => r.powers || 0, ['paint', 'circuit']),
-  A('hunter', 'MONSTER HUNTER', 'Bring down all six bosses', 6, (r, d) => new Set([...(d.bossKinds || []), ...(r.bossKinds || [])]).size, ['paint', 'holo']),
+  A('hunter', 'MONSTER HUNTER', 'Bring down six different bosses', 6, (r, d) => new Set([...(d.bossKinds || []), ...(r.bossKinds || [])]).size, ['paint', 'holo']),
+  A('pilot', 'TEST PILOT', 'Finish 5 levels', 5, (_, s) => LEVELS.filter((l, i) => DIFF_ORDER.some((k) => s.levels[i]?.[k]?.stars?.[0])).length, ['craft', 'dart']),
+  A('collector', 'COLLECTOR', 'Collect 2,000 energy in total', 2000, (r, s) => s.totals.orbs + (r.orbs || 0), ['craft', 'manta']),
+  A('ironclad', 'IRONCLAD', 'Finish a level on Hard', 1, (_, s) => (Object.values(s.levels).some((l) => l.hard?.stars?.[0]) ? 1 : 0), ['craft', 'bulwark']),
+  A('rival', 'RIVAL', 'Beat a ghost to the finish line', 1, (r) => (r.ghostBeat ? 1 : 0), ['craft', 'phantom']),
+  A('remixer', 'REMIXER', 'Clear 5 Remix levels in a row', 5, (r, s) => Math.max(s.remix?.best || 0, r.remixStreak || 0), ['craft', 'comet']),
+  A('ironweek', 'IRON WEEK', 'Earn gold in a Weekly Gauntlet', 1, (r, s) => (s.weeklyGold || (r.mode === 'weekly' && r.medals >= 3) ? 1 : 0), ['paint', 'aurora']),
 ];
 
 // Paint jobs: [name, description, hull, stripe, second colour, finish]. Finishes: 0 gloss, 1 two-tone, 2 fade, 3 holo, 4 chrome, 5 tiger, 6 circuit, 7 carbon
@@ -57,9 +63,11 @@ export const PAINTS = {
   sunset: ['SUNSET', 'Pink to orange fade', '#ff3fa8', '#fff1a8', '#ff9a1a', 2],
   circuit: ['CIRCUIT', 'Black, with live circuitry', '#0b0d13', '#2bff9a', '#0b0d13', 6],
   holo: ['HOLO', 'Shifts through every colour', '#ffffff', '#ffffff', '#ffffff', 3],
+  aurora: ['AURORA', 'Northern lights, green to violet', '#2bff9a', '#ffffff', '#7a35ff', 2],
 };
 export const ITEMS = {
   paint: { name: 'PAINT', items: Object.fromEntries(Object.entries(PAINTS).map(([k, v]) => [k, [v[0], v[1]]])) },
+  craft: { name: 'CRAFT', items: Object.fromEntries(Object.entries(CRAFTS).map(([k, v]) => [k, [v.name, v.desc]])) },
   env: { name: 'WORLD', items: Object.fromEntries(Object.values(WORLDS).map((w) => [w.id, [w.name, w.desc]])) },
   trail: { name: 'TRAIL', items: { ion: ['ION', 'Twin engine wash'], helix: ['HELIX', 'Two strands, one path'], ribbon: ['RIBBON', 'A wide sheet of light'], pulse: ['PULSE', 'Chevrons off each wingtip'], spectrum: ['SPECTRUM', 'Four-line light staff'], comet: ['COMET', 'Burning triple plume'], prismatic: ['PRISMATIC', 'Every colour at once'] } },
   fx: { name: 'IMPACT FX', items: { sparks: ['SPARKS', 'Hot streaks'], shards: ['SHARDS', 'Broken glass'], rings: ['RINGS', 'Sonic ripples'], pixels: ['PIXELS', 'Voxel scatter'] } },
@@ -82,7 +90,7 @@ export class Progression {
 
   snapshot(sim, env, finished = false) {
     const s = sim.stats, day = this.d.daily[dailyKey()];
-    return { ...s, bestSmash: Math.max(s.bestSmash, sim.odSmash), score: Math.floor(sim.score), dist: sim.dist, time: sim.time, mode: sim.mode.id, diff: sim.mode.diff, env, route: sim.visited, finished, prevDaily: day ? day.score : 0 };
+    return { ...s, medals: sim.mode.id === 'weekly' ? medalsFor(sim.dist) : 0, bestSmash: Math.max(s.bestSmash, sim.odSmash), score: Math.floor(sim.score), dist: sim.dist, time: sim.time, mode: sim.mode.id, diff: sim.mode.diff, env, route: sim.visited, finished, prevDaily: day ? day.score : 0 };
   }
   // Called during and after a run; returns achievements earned since the last call.
   check(run) {
@@ -109,10 +117,18 @@ export class Progression {
       d.daily[key] = { score: Math.max(day.score, run.score), dist: Math.max(day.dist, run.dist), runs: day.runs + 1 };
       const keys = Object.keys(d.daily).sort(); while (keys.length > 60) delete d.daily[keys.shift()];
     }
-    if (run.mode === 'level') { this.save.write(); return { isBest: false, previous: 0 }; }
+    let medals = 0, medalFlux = 0;
+    if (run.mode === 'weekly') {
+      const key = weekKey(), w = d.weekly[key] || { score: 0, dist: 0, runs: 0, medals: 0 }; medals = medalsFor(run.dist);
+      previous = w.score; isBest = run.score > w.score; medalFlux = MEDAL_FLUX.slice(w.medals, medals).reduce((a, b) => a + b, 0);
+      d.weekly[key] = { score: Math.max(w.score, run.score), dist: Math.max(w.dist, run.dist), runs: w.runs + 1, medals: Math.max(w.medals, medals) };
+      if (medals >= 3) d.weeklyGold = true;
+      const keys = Object.keys(d.weekly).sort(); while (keys.length > 26) delete d.weekly[keys.shift()];
+    }
+    if (run.mode === 'level' || run.mode === 'remix') { this.save.write(); return { isBest: false, previous: 0 }; }
     d.best[key] = { score: Math.max(prev.score, run.score), dist: Math.max(prev.dist, run.dist), time: Math.max(prev.time, run.time), combo: Math.max(prev.combo, run.maxCombo), speed: Math.max(prev.speed, run.maxSpeed) };
     this.save.write();
-    return { isBest, previous };
+    return { isBest, previous, medals, medalFlux };
   }
   commitLevel(run, { i, diff }, sim) {
     this.commit(run);
@@ -127,5 +143,5 @@ export class Progression {
   levelOpen(i) { return i === 0 || DIFF_ORDER.some((k) => this.d.levels[i - 1]?.[k]?.stars?.[0]); }
   levelsDone() { return LEVELS.filter((_, i) => DIFF_ORDER.some((k) => this.d.levels[i]?.[k]?.stars?.[0])).length; }
   starCount() { let n = 0; for (const i in this.d.levels) for (const k in this.d.levels[i]) n += this.d.levels[i][k].stars.filter(Boolean).length; return n; }
-  bestFor(mode) { return mode === 'daily' ? this.d.daily[dailyKey()] || { score: 0, dist: 0, runs: 0 } : this.d.best[mode] || { score: 0, dist: 0 }; }
+  bestFor(mode) { return mode === 'daily' ? this.d.daily[dailyKey()] || { score: 0, dist: 0, runs: 0 } : mode === 'weekly' ? this.d.weekly[weekKey()] || { score: 0, dist: 0, runs: 0, medals: 0 } : this.d.best[mode] || { score: 0, dist: 0 }; }
 }

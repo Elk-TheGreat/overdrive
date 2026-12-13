@@ -1,11 +1,11 @@
 // Menu screens. Each screen is a template plus a few actions; main.js supplies the callbacks.
-import { MODES, MODE_ORDER, LEVELS, DIFFS, DIFF_ORDER, UPGRADES, UP_COST, OD_TIERS, HAS_DIFF, ENDLESS_DIFF, bestKey, withDiff } from '../core/config.js';
+import { CIRCUITS, WEEKLY_MEDALS, MEDAL_NAMES, MEDAL_FLUX, MODES, MODE_ORDER, LEVELS, DIFFS, DIFF_ORDER, UPGRADES, UP_COST, OD_TIERS, HAS_DIFF, ENDLESS_DIFF, bestKey, withDiff } from '../core/config.js';
 const MENU_MODES = [...MODE_ORDER, 'levels'];
 const DCOL = { easy: '#46ff9c', medium: '#ffd45c', hard: '#ff3b5c' };
 import { ACHIEVEMENTS, ITEMS, PAINTS, unlockedBy } from '../game/progression.js';
 import { QUALITY } from '../render/view.js';
-import { SONG_NAMES } from '../audio/music.js';
-import { WORLDS } from '../game/worlds.js';
+import { SONG_NAMES, SONGS } from '../audio/music.js';
+import { WORLDS, WORLD_IDS } from '../game/worlds.js';
 import { fmt } from './hud.js';
 
 const GLYPH = {
@@ -27,9 +27,10 @@ const SETTINGS = [
   ['GRAPHICS', [
     ['quality', 'Quality', 'pick', Object.keys(QUALITY).map((k) => [k, QUALITY[k].name])],
     ['dynamic', 'Adaptive resolution', 'bool'], ['bloom', 'Bloom', 0, 1], ['blur', 'Motion blur', 0, 1], ['fov', 'Field of view', 55, 95], ['fullscreen', 'Fullscreen', 'bool'], ['fps', 'Show frame rate', 'bool']]],
-  ['COMFORT', [['shake', 'Camera shake', 0, 1], ['flash', 'Screen flashes', 0, 1]]],
+  ['ACCESSIBILITY', [['cb', 'Colour-blind hazard symbols', 'bool'], ['calm', 'Reduced flashing', 'bool'], ['shake', 'Camera shake', 0, 1], ['flash', 'Screen flashes', 0, 1]]],
   ['RETRO', [['crt', 'CRT scanlines', 'bool'], ['retro', 'Chiptune sound effects', 'bool']]],
   ['AUDIO', [['master', 'Master', 0, 1], ['music', 'Music', 0, 1], ['sfx', 'Effects', 0, 1]]],
+  ['REPLAYS', [['ghosts', 'Race against your ghosts', 'bool'], ['clips', 'Keep the last 15 seconds for clips (C)', 'bool']]],
   ['CONTROLS', [['mouse', 'Mouse steering', 'bool'], ['sens', 'Mouse sensitivity', 0.4, 2], ['rumble', 'Controller vibration', 'bool']]],
 ];
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -88,17 +89,17 @@ export class UI {
 
   // ---- screens -----------------------------------------------------------------
   menu() {
-    const { prog } = this.api, m = this.d.mode, dk = this.d.levelDiff || 'medium', best = prog.bestFor(bestKey(m, dk)), day = this.api.dailyInfo(), n = prog.newCount;
+    const { prog } = this.api, m = this.d.mode, dk = this.d.levelDiff || 'medium', best = prog.bestFor(bestKey(m, dk)), day = this.api.dailyInfo(), wk = this.api.weeklyInfo(), n = prog.newCount;
     const next = prog.next({ ...this.d.totals, dist: 0, score: 0, time: 0, near: 0, perfect: 0, overdrives: 0, orbs: 0, cleanDist: 0, mode: '' });
-    const lv = m === 'levels', tag = lv ? `${LEVELS.length} fixed courses, each wilder than the last. Three stars on every difficulty.` : m === 'daily' ? `Today: <em>${day.name}</em>. ${day.desc}.` : HAS_DIFF.includes(m) ? withDiff({ ...MODES[m] }, dk).tag : MODES[m].tag;
+    const lv = m === 'levels', tag = lv ? `${LEVELS.length} fixed courses, each wilder than the last. Three stars on every difficulty.` : m === 'daily' ? `Today: <em>${day.name}</em>. ${day.desc}.` : m === 'weekly' ? `This week: <em>${wk.name}</em> in ${WORLDS[wk.world].name}. ${wk.desc}. Medals at ${WEEKLY_MEDALS.map((x) => fmt(x)).join(' / ')} m pay ${MEDAL_FLUX.map((x) => fmt(x)).join(' / ')} FLUX once a week.` : HAS_DIFF.includes(m) ? withDiff({ ...MODES[m] }, dk).tag : MODES[m].tag;
     const hasD = lv || HAS_DIFF.includes(m), dnote = { easy: 'Slower, roomier, three shields that recharge', medium: 'As designed', hard: `Faster and denser, no shield. ${Math.round(ENDLESS_DIFF.hard.flux * 100 - 100)}% more FLUX` };
-    const short = { classic: 'CLASSIC', time: 'TIME ATTACK', zen: 'ZEN', daily: 'DAILY', levels: 'LEVELS' };
+    const short = { classic: 'CLASSIC', time: 'TIME ATTACK', zen: 'ZEN', daily: 'DAILY', weekly: 'WEEKLY', levels: 'LEVELS' };
     return `<div class="col"><div class="brand">${logo()}</div>
       <button class="nav first play" data-act="play"><b>PLAY</b><span>${lv ? 'LEVELS' : MODES[m].name}</span></button>
       <div class="modes">${MENU_MODES.map((k) => `<button class="nav mode ${k === m ? 'on' : ''}" data-act="mode" data-v="${k}">${short[k]}</button>`).join('')}</div>
-      <div class="diffs ${hasD ? '' : 'off'}">${hasD ? DIFF_ORDER.map((k) => `<button class="nav dif ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}" style="--c:${DCOL[k]}">${DIFFS[k].name}</button>`).join('') + `<span>${lv ? DIFFS[dk].tag : `${dnote[dk]}.`}</span>` : `<span>${m === 'daily' ? 'The Daily is the same for everyone: no difficulty to pick' : 'Zen has no difficulty: nothing can stop you'}</span>`}</div>
-      <div class="mtag">${tag}<br><span>${lv ? `${prog.levelsDone()} of ${LEVELS.length} finished, ${prog.starCount()} of ${LEVELS.length * 9} stars` : best.score ? `${m === 'daily' ? 'Best today' : 'Your best'} <b>${fmt(best.score)}</b> at ${fmt(best.dist)} m` : 'No score yet. Set the first one.'}</span></div>
-      <nav class="links"><button class="nav" data-act="garage">GARAGE${n ? `<i>${n} NEW</i>` : ''}</button><button class="nav" data-act="upgrades">UPGRADES<i class="fx">${fmt(this.d.flux || 0)} FLUX</i></button><button class="nav" data-act="stats">STATISTICS</button><button class="nav" data-act="settingsOpen">SETTINGS</button><button class="nav" data-act="quit">QUIT</button></nav></div>
+      <div class="diffs ${hasD ? '' : 'off'}">${hasD ? DIFF_ORDER.map((k) => `<button class="nav dif ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}" style="--c:${DCOL[k]}">${DIFFS[k].name}</button>`).join('') + `<span>${lv ? DIFFS[dk].tag : `${dnote[dk]}.`}</span>` : `<span>${m === 'daily' || m === 'weekly' ? `The ${m === 'daily' ? 'Daily' : 'Weekly'} is the same for everyone: no difficulty, upgrades or craft perks` : 'Zen has no difficulty: nothing can stop you'}</span>`}</div>
+      <div class="mtag">${tag}<br><span>${lv ? `${prog.levelsDone()} of ${LEVELS.length} finished, ${prog.starCount()} of ${LEVELS.length * 9} stars` : best.score ? `${m === 'daily' ? 'Best today' : m === 'weekly' ? `${best.medals ? `${MEDAL_NAMES[best.medals - 1]} medal. ` : ''}Best this week` : 'Your best'} <b>${fmt(best.score)}</b> at ${fmt(best.dist)} m` : 'No score yet. Set the first one.'}</span></div>
+      <nav class="links"><button class="nav" data-act="garage">GARAGE${n ? `<i>${n} NEW</i>` : ''}</button><button class="nav" data-act="upgrades">UPGRADES<i class="fx">${fmt(this.d.flux || 0)} FLUX</i></button><button class="nav" data-act="stats">STATISTICS</button><button class="nav" data-act="ghosts">GHOSTS</button><button class="nav" data-act="jukebox">JUKEBOX</button><button class="nav" data-act="settingsOpen">SETTINGS</button><button class="nav" data-act="quit">QUIT</button></nav></div>
       <div class="keys"><span><kbd>A</kbd><kbd>D</kbd> move</span><span><kbd>SPACE</kbd> jump</span><span><kbd>SHIFT</kbd> or <kbd>S</kbd> slide</span><span><kbd>E</kbd> OVERDRIVE</span><span>Controllers work too</span></div>
       ${next ? `<div class="target"><div class="lab">NEXT TARGET</div><b>${next.a.name}</b><span>${next.a.desc}${this.reward(next.a)}</span></div>` : ''}`;
   }
@@ -114,7 +115,7 @@ export class UI {
       ${c === 'od' ? (() => { const l = this.d.up.core | 0; return `<p class="note">Your OVERDRIVE is <b>LV${l + 1} ${OD_TIERS[l].name}</b>. ${l < 5 ? `Next, LV${l + 2} ${OD_TIERS[l + 1].name}: ${OD_TIERS[l + 1].adds.toLowerCase()}. Level it up with OVERDRIVE CORE in Upgrades.` : 'Maximum level.'}</p>`; })() : ''}
       ${c === 'env' ? `<p class="note">Runs start here; portals take you onward. Now playing: ${SONG_NAMES[eq]} (${WORLDS[eq].genre.toLowerCase()})</p>` : ''}
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>
-      <div class="livecam"><i></i>LIVE <b>SHOWROOM</b><span>${PAINTS[this.d.equipped.paint]?.[0] || 'STOCK'} PAINT  /  ${ITEMS.trail.items[this.d.equipped.trail][0]} TRAIL  /  OVERDRIVE LV${(this.d.up.core | 0) + 1}</span></div>`;
+      <div class="livecam"><i></i>LIVE <b>SHOWROOM</b><span>${ITEMS.craft.items[this.d.equipped.craft]?.[0] || 'VECTOR'}  /  ${PAINTS[this.d.equipped.paint]?.[0] || 'STOCK'} PAINT  /  ${ITEMS.trail.items[this.d.equipped.trail][0]} TRAIL  /  OVERDRIVE LV${(this.d.up.core | 0) + 1}</span></div>`;
   }
   stats() {
     const t = this.d.totals, rec = this.stab === 'records', got = ACHIEVEMENTS.filter((a) => this.d.ach[a.id]).length;
@@ -135,7 +136,7 @@ export class UI {
       <button class="nav back first" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
   }
   pause() {
-    return `<div class="center"><h1>PAUSED</h1><button class="nav first big" data-act="resume">RESUME</button><button class="nav big" data-act="restart">RESTART<kbd>R</kbd></button><button class="nav big" data-act="settingsOpen">SETTINGS</button>${this.data?.zen ? '<button class="nav big" data-act="finish">FINISH RUN</button>' : ''}<button class="nav big" data-act="menu">MAIN MENU</button></div>`;
+    return `<div class="center"><h1>PAUSED</h1><button class="nav first big" data-act="resume">RESUME</button><button class="nav big" data-act="restart">RESTART<kbd>R</kbd></button><button class="nav big" data-act="photo">PHOTO MODE<kbd>P</kbd></button>${this.api.clipsOn() ? '<button class="nav big" data-act="saveClip">SAVE CLIP<kbd>C</kbd></button>' : ''}<button class="nav big" data-act="settingsOpen">SETTINGS</button>${this.data?.zen ? '<button class="nav big" data-act="finish">FINISH RUN</button>' : ''}<button class="nav big" data-act="menu">MAIN MENU</button></div>`;
   }
   levels() {
     const { prog } = this.api, dk = this.d.levelDiff || 'medium', L = LEVELS.map((l, i) => ({ ...l, i, open: prog.levelOpen(i), r: this.d.levels[i]?.[dk] }));
@@ -143,8 +144,10 @@ export class UI {
     return `<div class="col xwide"><h1>LEVELS</h1>
       <div class="tabs">${DIFF_ORDER.map((k) => `<button class="nav tab ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}">${DIFFS[k].name}</button>`).join('')}<span class="startot">${prog.starCount()} / ${LEVELS.length * 9} <s>&#9733;</s></span></div>
       <p class="note">${DIFFS[dk].tag} Stars: finish, collect 70% of the energy, take no hits.</p>
-      <div class="scroll lvscroll">${[0, 12, 24].filter((c0) => c0 < LEVELS.length).map((c0) => `<h2 class="circ">CIRCUIT ${['I', 'II', 'III'][c0 / 12]}</h2><div class="levels">${L.slice(c0, c0 + 12).map((l) => { const w = WORLDS[l.world], st = l.r?.stars || [0, 0, 0];
-        return `<button class="nav lvl ${l.open ? '' : 'locked'} ${l.i === focus ? 'first' : ''}" data-act="${l.open ? 'playLevel' : 'deny'}" data-v="${l.i}" style="--c:${w.tint}"><em>${l.i + 1}</em><b>${l.name}</b><span>${l.open ? `${w.name}  /  ${w.genre}` : 'Finish the previous level'}</span><i>${st.map((s) => `<s class="${s ? 'on' : ''}">&#9733;</s>`).join('')}</i><u>${l.r?.score ? fmt(l.r.score) : `${fmt(l.len)} m`}</u></button>`; }).join('')}</div>`).join('')}</div>
+      <div class="scroll lvscroll">${CIRCUITS.map(([c0, c1], ci) => `<h2 class="circ">CIRCUIT ${['I', 'II', 'III', 'IV'][ci]}${ci === 3 ? '  <span>WORLD GATES: EACH LEVEL CROSSES SEVERAL WORLDS</span>' : ''}</h2><div class="levels">${L.slice(c0, c1).map((l) => { const w = WORLDS[l.world], st = l.r?.stars || [0, 0, 0];
+        return `<button class="nav lvl ${l.open ? '' : 'locked'} ${l.i === focus ? 'first' : ''}" data-act="${l.open ? 'playLevel' : 'deny'}" data-v="${l.i}" style="--c:${w.tint}"><em>${l.i + 1}</em><b>${l.name}</b><span>${l.open ? (l.route ? l.route.map((r) => WORLDS[r].name).join(' > ') : `${w.name}  /  ${w.genre}`) : 'Finish the previous level'}</span><i>${st.map((s) => `<s class="${s ? 'on' : ''}">&#9733;</s>`).join('')}</i><u>${l.r?.score ? fmt(l.r.score) : `${fmt(l.len)} m`}</u></button>`; }).join('')}</div>`).join('')}
+        <h2 class="circ">REMIX  <span>A NEW COURSE EVERY PLAY. CLEAR IT TO RANK UP; ONE CRASH ENDS THE STREAK</span></h2>${(() => { const open = this.api.remixOpen(), r = this.d.remix || {};
+          return `<div class="levels"><button class="nav lvl remixc ${open ? '' : 'locked'}" data-act="${open ? 'remix' : 'deny'}" style="--c:#ff5fd2"><em>?</em><b>${open ? `PLAY RANK ${(r.rank || 0) + 1}` : 'REMIX'}</b><span>${open ? `Three random worlds, random hazards${r.best ? `. Best streak ${r.best}` : ''}` : `Finish level ${LEVELS.length ? 12 : ''} to unlock`}</span><i></i><u>${open ? `${fmt(Math.min(5200, 3000 + (r.rank || 0) * 200))} m` : ''}</u></button></div>`; })()}</div>
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
   }
   upgrades() {
@@ -155,25 +158,60 @@ export class UI {
       <p class="note">Every run earns FLUX; new level stars earn a bonus. Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.</p>
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
   }
-  over({ run, res, unlocked, next, cause, flux = 0, level = null }) {
+  over({ run, res, unlocked, next, cause, flux = 0, level = null, vs = null, remix = null }) {
     const st = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`, gap = res.previous - run.score, done = level?.got[0];
-    const line = level && !done ? `<div class="miss">${fmt(run.dist)} of ${fmt(LEVELS[level.i].len)} m</div>` : res.isBest ? `<div class="pb">NEW PERSONAL BEST</div>` : `<div class="miss">${gap > 0 ? `${fmt(gap)} short of your best` : 'Matched your best'}</div>`;
-    const title = level ? `LEVEL ${level.i + 1} ${LEVELS[level.i].name}  /  ${DIFFS[level.diff].name}` : `${MODES[run.mode].name}${run.diff ? `  /  ${DIFFS[run.diff].name}` : ''}`;
+    const line = remix ? (remix.ok ? `<div class="pb">REMIX CLEARED  /  STREAK ${remix.rank + 1}  /  +${fmt(remix.bonus)} FLUX</div>` : `<div class="miss">${fmt(run.dist)} of ${fmt(remix.len)} m. ${remix.rank ? `Streak over at ${remix.rank}` : 'Streak over'}</div>`) : level && !done ? `<div class="miss">${fmt(run.dist)} of ${fmt(LEVELS[level.i].len)} m</div>` : res.isBest ? `<div class="pb">NEW PERSONAL BEST</div>` : `<div class="miss">${gap > 0 ? `${fmt(gap)} short of your best` : 'Matched your best'}</div>`;
+    const title = remix ? `REMIX  RANK ${remix.rank + 1}  /  ${DIFFS[run.diff]?.name || ''}` : level ? `LEVEL ${level.i + 1} ${LEVELS[level.i].name}  /  ${DIFFS[level.diff].name}` : `${MODES[run.mode]?.name || run.mode.toUpperCase()}${run.diff ? `  /  ${DIFFS[run.diff].name}` : ''}`;
     const stars = level ? `<div class="stars">${['FINISH', '70% ENERGY', 'NO HITS'].map((t, k) => `<div class="${level.got[k] ? 'on' : ''}" style="--i:${k}"><s>&#9733;</s><span>${t}</span></div>`).join('')}</div>` : '';
-    const buttons = level
+    const buttons = remix ? `<button class="nav first play" data-act="remix"><b>${remix.ok ? 'NEXT REMIX' : 'NEW REMIX'}</b><span>RANK ${this.d.remix.rank + 1}</span></button><div class="row"><button class="nav" data-act="levelsOpen">LEVELS</button><button class="nav" data-act="garage">GARAGE</button><button class="nav" data-act="menu">MAIN MENU</button></div>`
+      : level
       ? `${level.next !== null ? `<button class="nav first play" data-act="nextLevel"><b>NEXT LEVEL</b><span>${LEVELS[level.next].name}</span></button><div class="row"><button class="nav" data-act="restart">RETRY</button>` : `<button class="nav first play" data-act="restart"><b>RETRY</b><span>R</span></button><div class="row">`}<button class="nav" data-act="levelsOpen">LEVELS</button><button class="nav" data-act="menu">MAIN MENU</button></div>`
       : `<button class="nav first play" data-act="restart"><b>RACE AGAIN</b><span>SPACE</span></button><div class="row"><button class="nav" data-act="garage">GARAGE</button><button class="nav" data-act="upgrades">UPGRADES</button><button class="nav" data-act="menu">MAIN MENU</button></div>`;
     return `<div class="center over ${res.isBest ? 'isbest' : ''}"><div class="lab">${cause} / ${title}</div><div class="final" data-n="${run.score}">0</div>${line}
       <dl>${st('Distance', `${fmt(run.dist)} m`)}${st('Max speed', `${fmt(run.maxSpeed)} km/h`)}${st('Highest combo', fmt(run.maxCombo))}${st('Near misses', run.near)}${st('Perfects', run.perfect)}${st('Time', clock(run.time))}</dl>
-      ${stars}<div class="fluxwin">+${fmt(flux)} FLUX</div>
-      ${level ? '' : `<div class="route">${run.route.slice(-6).map((w) => `<span style="--c:${WORLDS[w].tint}">${WORLDS[w].name}</span>`).join('')}</div>`}
+      ${stars}${run.medals ? `<div class="medals">${MEDAL_NAMES.map((n, k) => `<span class="${k < run.medals ? 'on' : ''}" style="--i:${k}">${n}</span>`).join('')}</div>` : run.mode === 'weekly' ? `<div class="miss">Bronze at ${fmt(WEEKLY_MEDALS[0])} m</div>` : ''}
+      ${vs ? `<div class="vs ${vs.won ? 'won' : ''}">${vs.text}</div>` : ''}<div class="fluxwin">+${fmt(flux)} FLUX</div>
+      ${level || remix ? '' : `<div class="route">${run.route.slice(-6).map((w) => `<span style="--c:${WORLDS[w].tint}">${WORLDS[w].name}</span>`).join('')}</div>`}
       ${unlocked.length ? `<div class="earned"><div class="lab">REWARDS EARNED</div>${unlocked.map((a, i) => `<div style="--i:${i}"><b>${a.name}</b><span>${a.desc}${this.reward(a)}</span></div>`).join('')}</div>` : ''}
       ${next && !level ? `<div class="nexts"><span>Next: <b>${next.a.name}</b> ${next.a.desc}</span><i><u style="width:${Math.round(next.pct * 100)}%"></u></i></div>` : ''}
-      ${buttons}</div>`;
+      ${buttons}${this.api.hasGhost() ? `<div class="row ghostrow"><button class="nav" data-act="rematch">RACE THIS RUN<kbd>G</kbd></button><button class="nav" data-act="shareGhost">SHARE GHOST CODE</button>${this.api.clipsOn() ? '<button class="nav" data-act="saveClip">SAVE CLIP<kbd>C</kbd></button>' : ''}</div><div class="codeout"></div>` : this.api.clipsOn() ? '<div class="row ghostrow"><button class="nav" data-act="saveClip">SAVE CLIP<kbd>C</kbd></button></div>' : ''}</div>`;
   }
+  showCode(code, copied) {
+    const o = this.root.querySelector('.codeout'); if (!o) return;
+    o.innerHTML = code ? `<p>${copied ? 'Copied. Paste it to a friend: in GHOSTS on the main menu they race your exact run.' : 'Select the code and copy it. A friend pastes it in GHOSTS on the main menu.'} ${fmt(code.length)} characters.</p><textarea class="gcode" readonly spellcheck="false">${code}</textarea>` : '<p>This browser could not make a code.</p>';
+    const t = o.querySelector('textarea'); if (t && !copied) { t.focus(); t.select(); }
+  }
+  ghosts() {
+    const g = Object.entries(this.d.ghosts || {}), name = (x) => x.kind === 'level' ? `LEVEL ${x.i + 1}  ${LEVELS[x.i]?.name || ''}  /  ${DIFFS[x.diff]?.name || ''}` : x.kind === 'daily' ? `DAILY  ${x.key}` : x.kind === 'weekly' ? `WEEKLY GAUNTLET  ${x.key}` : `${MODES[x.id]?.name || x.id}${x.diff ? `  /  ${DIFFS[x.diff].name}` : ''}`;
+    return `<div class="col xwide"><h1>GHOSTS</h1><p class="note">Your best run on each course is kept as a ghost, and races beside you next time. Paste a friend's code to race their exact run.</p>
+      <div class="lab">RACE A FRIEND'S CODE</div><textarea class="gcode" spellcheck="false" placeholder="Paste a code here: OD1-..."></textarea><div class="row"><button class="nav first" data-act="raceCode">RACE THIS CODE</button><em class="cerr"></em></div>
+      <div class="lab">YOUR GHOSTS</div><div class="scroll gscroll">${g.length ? g.sort((a, b) => a[0].localeCompare(b[0])).map(([k, x]) => `<button class="nav gh" data-act="raceSaved" data-v="${k}"><b>${name(x)}</b><span>${fmt(x.score)} points  /  ${fmt(x.dist)} m${x.finished && x.kind === 'level' ? `  /  ${x.time.toFixed(2)} s` : ''}  /  ${(x.craft || 'vector').toUpperCase()}</span><i>RACE</i></button>`).join('') : '<p class="note">No ghosts yet. Finish a level, or race a Daily, Weekly or endless mode, and your best run is saved here.</p>'}</div>
+      <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
+  }
+  codeError(msg) { const e = this.root.querySelector('.cerr'); if (e) { e.textContent = msg; e.classList.remove('flashin'); void e.offsetWidth; e.classList.add('flashin'); } else { this.api.ghosts(); requestAnimationFrame(() => this.codeError(msg)); } }
   animateOver() {
     this.shownAt = performance.now(); const n = this.root.querySelector('.final'), to = +n.dataset.n, t0 = performance.now();
     const f = () => { if (!n.isConnected) return; const u = Math.min(1, (performance.now() - t0) / 380), k = 1 - (1 - u) ** 4; n.textContent = fmt(to * k); if (u < 1) requestAnimationFrame(f); }; f(); setTimeout(() => { if (n.isConnected) n.textContent = fmt(to); }, 450);
   }
+  jukebox() {
+    const j = this.api.juke(), open = WORLD_IDS.filter((w) => this.api.songOpen(w)).length, now = j.id && WORLDS[j.id];
+    return `<div class="col xwide"><h1>JUKEBOX</h1><p class="note">Every world has its own song. Reach a world to unlock its track: ${open} of ${WORLD_IDS.length} unlocked.</p>
+      <div class="scroll lvscroll jscroll"><div class="levels">${WORLD_IDS.map((id, i) => { const w = WORLDS[id], has = this.api.songOpen(id);
+        return `<button class="nav lvl trk ${has ? '' : 'locked'} ${id === j.id ? 'on first' : ''}" data-act="${has ? 'jukePlay' : 'deny'}" data-v="${id}" style="--c:${w.tint}"><em>${String(i + 1).padStart(2, '0')}</em><b>${has ? SONG_NAMES[id] : '? ? ?'}</b><span>${has ? `${w.name}  /  ${w.genre}` : `Reach ${w.name} to unlock`}</span><i>${id === j.id ? '&#9654;' : ''}</i><u>${has ? `${SONGS[id].bpm} BPM` : ''}</u></button>`; }).join('')}</div></div>
+      ${now ? `<div class="nowp" style="--c:${now.tint}"><div class="viz">${'<s></s>'.repeat(18)}</div><div><div class="lab">NOW PLAYING</div><b>${SONG_NAMES[j.id]}</b><span>${now.name}  /  ${now.genre}</span><div class="jbar"><i></i></div><div class="jtime">0:00 / 0:00</div></div>
+        <div class="jbtns"><button class="nav" data-act="jukeNext">NEXT TRACK</button><button class="nav ${j.boss ? 'on' : ''}" data-act="jukeBoss">BOSS MIX ${j.boss ? 'ON' : 'OFF'}</button><button class="nav" data-act="jukeAll">${j.all ? 'PLAY ALL' : 'REPEAT ONE'}</button></div></div>` : ''}
+      <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
+  }
+  jukeTick(f, t, len, beat) { // live parts of the jukebox, updated every frame
+    const r = this.root; if (!this.jk || !this.jk.bar.isConnected) { const bar = r.querySelector('.jbar i'); if (!bar) return; this.jk = { bar, time: r.querySelector('.jtime'), viz: [...r.querySelectorAll('.viz s')], lv: new Float32Array(18) }; }
+    const k = this.jk; k.bar.style.transform = `scaleX(${f.toFixed(4)})`; const tx = `${clock(t)} / ${clock(len)}`; if (k.tx !== tx) { k.tx = tx; k.time.textContent = tx; }
+    k.viz.forEach((s, i) => { const want = 0.12 + beat * (0.55 + 0.45 * Math.sin(i * 1.7 + t * 3)) * (1 - Math.abs(i - 8.5) / 14) + 0.08 * Math.sin(t * (2 + i * 0.37)); k.lv[i] += (Math.max(0.06, want) - k.lv[i]) * 0.35; s.style.transform = `scaleY(${k.lv[i].toFixed(3)})`; });
+  }
+  photo() {
+    const ph = this.api.photoInfo(), names = ['NONE', 'NOIR', 'SEPIA', 'ARCTIC', 'VAPOR', 'PUNCH', '8-BIT'];
+    return `<div class="pbar"><div class="lab">PHOTO MODE</div><p>Drag or <kbd>A</kbd><kbd>D</kbd><kbd>W</kbd><kbd>S</kbd> orbit  /  wheel or <kbd>Q</kbd><kbd>E</kbd> zoom  /  <kbd>Z</kbd><kbd>X</kbd> tilt  /  <kbd>C</kbd><kbd>V</kbd> lens  /  <kbd>H</kbd> hide this</p>
+      <div class="row"><button class="nav first" data-act="photoSave">SAVE PHOTO<kbd>ENTER</kbd></button><button class="nav" data-act="photoFilter">FILTER: ${names[ph?.filter || 0]}<kbd>F</kbd></button><button class="nav" data-act="photoExit">BACK<kbd>ESC</kbd></button></div><em class="saved"></em></div>`;
+  }
+  photoSaved() { const n = this.root.querySelector('.saved'); if (n) { n.textContent = 'SAVED TO YOUR DOWNLOADS FOLDER'; n.classList.remove('flashin'); void n.offsetWidth; n.classList.add('flashin'); } }
   bye() { return `<div class="center"><h1>SEE YOU OUT THERE</h1><p>Your progress is saved. You can close this window.</p><button class="nav first big" data-act="menu">BACK TO MENU</button></div>`; }
 }

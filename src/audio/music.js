@@ -5,7 +5,7 @@ import { GENRE_SONGS } from './songs.js';
 
 const _ = null;
 // Riffs are 32 sixteenths (two bars) in semitones from the key. Chords are semitone roots, one per bar.
-const SONGS = {
+export const SONGS = {
   meridian: {
     name: 'DEAD STAR DRIFT', key: 30, bpm: 144,
     riffs: {
@@ -48,6 +48,7 @@ const KICK = { A: 'x...x...x...x...', B: 'x...x..x..x.x...', C: 'x..x..x...x.x..
 const lift = (a, sc) => a.map((n) => { if (n === null) return null; const o = Math.floor(n / 12), pc = ((n % 12) + 12) % 12; let i = sc.findIndex((d) => d >= pc); if (i < 0) i = sc.length; return i + 1 < sc.length ? o * 12 + sc[i + 1] : (o + 1) * 12 + sc[(i + 1) % sc.length]; });
 const BASS = { A: [0, 3, 6, 10, 14], B: [0, 2, 6, 8, 11, 14], C: [0, 3, 6, 8, 10, 13] };
 
+export const FULL_PASS = 16 * 4 * 16; // sixteenths in one pass through a song's form
 export class Music {
   constructor(ctx, samples, out, send) {
     Object.assign(this, { ctx, S: samples, intensity: 0, od: 0, style: 'menu', on: false, beats: [], step: 0, nextT: 0, tempo: 144, speed: 0 });

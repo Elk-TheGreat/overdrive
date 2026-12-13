@@ -21,7 +21,7 @@ export class Audio {
   build(ctx) {
     this.ctx = ctx; this.S = buildSamples(ctx);
     const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; };
-    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 12; lim.knee.value = 6; lim.attack.value = 0.002; lim.release.value = 0.14; lim.connect(ctx.destination);
+    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 12; lim.knee.value = 6; lim.attack.value = 0.002; lim.release.value = 0.14; lim.connect(ctx.destination); this.lim = lim;
     this.master = g(this.vol.master, lim); this.musicBus = g(1, this.master); this.sfxBus = g(1, this.master);
     const rev = ctx.createConvolver(); rev.buffer = reverbIR(ctx); rev.connect(g(0.5, this.master)); this.send = rev;
     this.musicSend = g(1, rev); this.sfxSend = g(0.35, rev); this.sfxBus.connect(this.sfxSend);

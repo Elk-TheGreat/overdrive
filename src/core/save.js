@@ -4,12 +4,15 @@ const KEY = 'overdrive.save.v1';
 export const DEFAULTS = () => ({
   settings: {
     quality: 'high', dynamic: true, bloom: 0.45, blur: 0, shake: 0.5, flash: 0.6, fov: 66, look: 3, crt: true, retro: true, fps: false, fullscreen: location.hash === '#app',
-    master: 0.8, music: 0.75, sfx: 0.85, mouse: false, sens: 1, rumble: true,
+    master: 0.8, music: 0.75, sfx: 0.85, mouse: false, sens: 1, rumble: true, cb: false, calm: false, clips: true, ghosts: true,
   },
-  equipped: { paint: 'stock', env: 'meridian', trail: 'ion', fx: 'sparks', orb: 'orb', od: 'hyperlight' },
+  equipped: { paint: 'stock', craft: 'vector', env: 'meridian', trail: 'ion', fx: 'sparks', orb: 'orb', od: 'hyperlight' },
   mode: 'classic',
   best: {}, // mode -> { score, dist, time, combo, speed }
   daily: {}, // date -> { score, dist, runs }
+  weekly: {}, // ISO week -> { score, dist, runs, medals }
+  ghosts: {}, // L<level>.<diff>, D<date>, W<week>, E<mode>.<diff> -> a saved ghost (see game/ghost.js)
+  remix: { rank: 0, best: 0 },
   ach: {}, // id -> ISO date
   seen: [], // unlocked items already viewed in the garage
   envs: [], // environments raced in

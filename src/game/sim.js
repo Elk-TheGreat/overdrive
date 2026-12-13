@@ -25,7 +25,7 @@ export class Sim {
     this.pw = { magnet: 0, double: 0, warp: 0 }; this.hyper = false; this.hyperK = 0; this.stretch = false; this.bubble = false; this.warpBlend = 0;
     this.orbStreak = 0; this.orbT = 0; this.alive = true; this.over = false; this.finished = false; this.sector = 1; this.lastHit = 0;
     this.odTime = mode.odTime || OD.time; this.odMax = mode.odMax || OD.maxTime; this.comboTime = mode.comboTime || COMBO_TIME; this.magnet = mode.magnet || 1; this.odTier = mode.odTier || 0;
-    if (mode.length) this.portal = { s: mode.length, worlds: [world, world], finish: true }; else this.nextPortal();
+    if (mode.length) { this.legs = [...(mode.legs || [])]; this.nextLeg(); } else this.nextPortal();
     this.stats = {
       orbs: 0, prisms: 0, bosses: 0, events: 0, powers: 0, near: 0, dodges: 0, perfect: 0, smashes: 0, bestSmash: 0, overdrives: 0, hits: 0, maxCombo: 0,
       maxMult: 1, worlds: 1, maxSpeed: 0, jumps: 0, slides: 0, nearStreak: 0, bestNearStreak: 0, cleanDist: 0,
@@ -105,7 +105,7 @@ export class Sim {
 
     // lateral motion
     const mouse = p.mouse !== null, tx = mouse ? p.mouse : laneX(p.lane), ox = p.x;
-    p.x += (tx - p.x) * (1 - Math.exp(-dt * (mouse ? PLAYER.mouseSharpness : PLAYER.laneSharpness)));
+    p.x += (tx - p.x) * (1 - Math.exp(-dt * (mouse ? PLAYER.mouseSharpness : PLAYER.laneSharpness) * (m.laneK || 1)));
     if (mouse) p.lane = laneAt(p.x);
     if (this.dist >= this.portal.s) { if (!this.portal.finish) this.enterPortal(); else { this.over = this.finished = true; this.portal.s = 1e12; this.emit('finish'); return; } }
     // vertical motion
@@ -131,6 +131,10 @@ export class Sim {
   }
 
   // ---- portals -----------------------------------------------------------
+  nextLeg() { // a fixed course: its own world gates (both sides the same world), then the finish
+    const m = this.mode, n = (m.legs || []).length - this.legs.length;
+    this.portal = this.legs.length ? { s: this.legs.shift(), worlds: [m.route[n + 1], m.route[n + 1]], leg: true, near: false } : { s: m.length, worlds: [this.world, this.world], finish: true };
+  }
   nextPortal() { this.portal = { s: portalAt(this.sector), worlds: this.deck.draw(this.world, this.visited), near: false }; }
   get portalSide() { return this.p.x < -0.3 ? 0 : this.p.x > 0.3 ? 1 : this.lastDir < 0 ? 0 : 1; } // dead centre: your last move decides
   enterPortal() {
@@ -138,7 +142,7 @@ export class Sim {
     this.world = this.portal.worlds[side]; this.sector++;
     if (fresh) { this.visited.push(this.world); this.stats.worlds = this.visited.length; }
     this.emit('portal', { world: this.world, side, fresh, n: this.sector, pts: this.addScore(fresh ? SCORE.discover : SCORE.portal) });
-    this.addCombo(3, true); this.nextPortal();
+    this.addCombo(3, true); if (this.mode.length) this.nextLeg(); else this.nextPortal();
   }
 
   collide(ox) {
@@ -187,7 +191,7 @@ export class Sim {
       o.row.near = true;
       st.near++; st.nearStreak++; st.bestNearStreak = Math.max(st.bestNearStreak, st.nearStreak);
       const pts = this.addScore(SCORE.near * (this.mode.nearMul || 1) * (1 + Math.min(st.nearStreak - 1, 4) * 0.25));
-      this.addEnergy(ENERGY.near); this.addCombo(3, true);
+      this.addEnergy(ENERGY.near * (this.mode.nearE || 1)); this.addCombo(3, true);
       this.emit('near', { pts, streak: st.nearStreak, side: vertical ? 0 : Math.sign(o.x - p.x) || 1, o });
     }
   }
@@ -281,7 +285,7 @@ export class Sim {
     if (o.prism) this.stats.prisms++;
     if (o.strike) this.strike(hot);
     const pts = this.addScore((o.prism ? SCORE.prism : SCORE.orb) * (hot ? OD.orbValue * (this.odTier >= 3 ? 2 : 1) : 1));
-    if (hot) this.extend(o.prism ? 0.8 : OD.orbExtend); else this.addEnergy(o.prism ? ENERGY.prism : ENERGY.orb);
+    if (hot) this.extend(o.prism ? 0.8 : OD.orbExtend); else this.addEnergy((o.prism ? ENERGY.prism : ENERGY.orb) * (this.mode.orbE || 1));
     this.addCombo(o.prism ? 5 : 1, true);
     this.emit('orb', { o, pts, streak: this.orbStreak, prism: o.prism, hot });
   }

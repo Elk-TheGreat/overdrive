@@ -3,7 +3,7 @@
 // Output depends only on (mode, seed), never on the player, so daily courses match everywhere.
 import { LANES, LANE_W, laneX, PLAYER, baseSpeed, difficulty } from '../core/config.js';
 import { RNG } from '../core/rng.js';
-import { clearOfPortals, eventAt } from './worlds.js';
+import { clearOfPortals, eventAt, PORTAL } from './worlds.js';
 
 export const NONE = 0, JUMP = 1, SLIDE = 2;
 export const HYPER = 1.3;
@@ -66,6 +66,10 @@ export const BOSSES = [
   { name: 'THE MANTA', attacks: ['lasers', 'shifters', 'drops', 'lasers'] },
   { name: 'THE COLOSSUS', attacks: ['crushers', 'pendulums', 'popups', 'crushers'] },
   { name: 'THE SERPENT', attacks: ['rollers', 'movers', 'lasers', 'weave'] },
+  { name: 'THE TEMPEST', attacks: ['lasers', 'drops', 'needle', 'drops'] },
+  { name: 'THE BEHEMOTH', attacks: ['rollers', 'hurdles', 'pendulums', 'rollers'] },
+  { name: 'THE MAINFRAME', attacks: ['shifters', 'lasers', 'popups', 'shifters'] },
+  { name: 'THE BOG KING', attacks: ['pits', 'movers', 'crushers', 'weave'] },
 ];
 const NOT_ZEN = ['gauntlet', 'squeeze', 'slalom', 'needle', 'popups'];
 // Power-ups float at the end of a breather, on the racing line. They come from their own dice, so a
@@ -165,7 +169,9 @@ export class Generator {
   gap(lane, action, scale = 1, len = 2) {
     const base = (1.02 - 0.56 * this.d) * scale * (this.mode.gapScale || 1);
     const at = this.prev.end + Math.max(base, this.need(lane, action)) * this.v;
-    return clearOfPortals(at, len, this.v) - this.prev.end;
+    let s = clearOfPortals(at, len, this.v);
+    for (const p of this.mode.legs || []) { const after = Math.max(45, this.v * PORTAL.after); if (s + len > p - PORTAL.before && s < p + after) s = p + after; } // a level's own world gates
+    return s - this.prev.end;
   }
 
   // ---- emitters ----------------------------------------------------------

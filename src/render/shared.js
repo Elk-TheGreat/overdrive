@@ -5,12 +5,12 @@ export const U = {
   uTime: { value: 0 }, uDist: { value: 0 }, uCurve: { value: new THREE.Vector2() },
   uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() },
   uFog: { value: new THREE.Color() },
-  uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 },
+  uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 }, uCalm: { value: 0 }, uCB: { value: 0 },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
 };
 
 export const COMMON = /* glsl */ `
-  uniform float uTime, uDist, uOD, uSpeed, uBeat, uWarn, uLevel;
+  uniform float uTime, uDist, uOD, uSpeed, uBeat, uWarn, uLevel, uCalm, uCB;
   uniform vec3 uA, uB, uC, uFog;
   float hash(float n){ return fract(sin(n*127.1)*43758.5453); }
   float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }

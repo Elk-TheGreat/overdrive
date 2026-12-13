@@ -18,6 +18,9 @@ It opens the game fullscreen in its own window, using the Microsoft Edge engine 
 | OVERDRIVE | E or Enter | Middle click | X, Y, RB or RT |
 | Pause | Esc | Esc | Start |
 | Restart (paused or crashed) | R | | |
+| Save the last 15 to 30 seconds as a clip | C | | Back / View |
+| Photo mode (while racing) | P | | |
+| Race this run again as a ghost (after a run) | G | | |
 | Switch mouse steering on or off | M | | |
 
 Clipping the edge of a hazard while changing lanes slides you off it instead of crashing. Controllers vibrate on hits and OVERDRIVE (you can turn that off in Settings).
@@ -33,7 +36,9 @@ Clipping the edge of a hazard while changing lanes slides you off it instead of 
 - **Power-ups** float at the end of a breather, on the racing line: **Magnet** (every orb flies to you), **Double Score**, **Time Warp** (the world slows for six seconds), **Barrier** (a bubble that takes the next hit and keeps your combo) and **Overcharge** (OVERDRIVE ready on the spot). Active ones show beside the reactor gauge at the bottom of the screen, with the time they have left.
 - **Shield** (Classic): absorbs one hit and recharges after 16 seconds on Medium (Easy gives three, Hard none). A second hit before then ends the run. Daily gives you one shield with no recharge.
 
-Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 seconds, each hit costs 5), **Zen** (no damage) and **Daily Challenge** (one seeded course with a modifier, changing at midnight UTC).
+Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 seconds, each hit costs 5), **Zen** (no damage), **Daily Challenge** (one seeded course with a modifier, changing at midnight UTC) and **Weekly Gauntlet**.
+
+**Weekly Gauntlet.** One long, hard course a week, the same for everyone, changing on Monday at 00:00 UTC. It starts deep in the difficulty curve with one shield that recharges every 30 seconds. Medals at 3,000, 6,000 and 9,000 m pay 400, 900 and 1,800 FLUX, each once a week. Gold unlocks the Aurora paint.
 
 **Difficulty.** Pick **Easy**, **Medium** or **Hard** on the main menu, under the modes. It applies to Classic, Time Attack and Levels:
 
@@ -43,7 +48,7 @@ Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 second
 | Medium | The mode as designed | Hits cost 5 seconds | ×1 |
 | Hard | Faster and denser from the start, no shield | Hits cost 8 seconds | ×1.4 |
 
-Each difficulty keeps its own best score. The Daily Challenge has no difficulty, so it stays the same for everyone, and Zen has none because nothing can stop you.
+Each difficulty keeps its own best score. The Daily Challenge and Weekly Gauntlet have no difficulty, so it stays the same for everyone, and Zen has none because nothing can stop you.
 
 ## Worlds and portals
 
@@ -64,19 +69,30 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 
 **Events.** Between portals the road stages a set piece, announced a moment before it starts: **Orb Rush** (a river of orbs across the whole road), **Surge** (hazards at their densest, double score while it lasts) and **Boost Lane** (pads that kick you forward). Clear one cleanly for a bonus.
 
-**Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut**, **The Hydra**, **The Manta**, **The Colossus** or **The Serpent**. It throws three waves of its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 15, 18, 21, 24, 28 and 30 have a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
+**Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut**, **The Hydra**, **The Manta**, **The Colossus**, **The Serpent**, **The Tempest** (a storm cloud hung with lightning rods), **The Behemoth** (a plated rhino giant), **The Mainframe** (a marble bust in a floating monitor) or **The Bog King** (a vast gator head). It throws three waves of its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 15, 18, 21, 24, 26, 28, 29, 30, 32, 34 and 36 have a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
 
 **Songs** run about two minutes before they repeat, with a hook variation, a breakdown and a build back into the drop.
 
 The **Garage** is a live showroom: your craft cruises an empty road under studio light while the camera circles it, and OVERDRIVE and impact effects play while their tabs are open.
 
-**Paint** has 17 jobs: Stock, Crimson, Cobalt, Volt, Toxic, Pearl and Ember from the start, plus Chrome, Frost, Inferno, Gold, Carbon, Tiger, Royal, Sunset, Circuit and Holo, which you unlock through achievements. Finishes include gloss, two-tone, fades, mirror chrome, tiger stripes, woven carbon, live circuitry and a shifting holographic coat.
+**Paint** has 18 jobs: Stock, Crimson, Cobalt, Volt, Toxic, Pearl and Ember from the start, plus Chrome, Frost, Inferno, Gold, Carbon, Tiger, Royal, Sunset, Circuit, Holo and Aurora, which you unlock through achievements. Finishes include gloss, two-tone, fades, mirror chrome, tiger stripes, woven carbon, live circuitry and a shifting holographic coat.
+
+**Craft.** Six ship shapes, each with a small trade-off. Perks apply everywhere except the Daily and Weekly, which stay the same for everyone.
+
+| Craft | Upside | Downside | Unlocked by |
+|---|---|---|---|
+| Vector | Balanced | None | From the start |
+| Dart | Lane changes 25% quicker | Pickup range 10% smaller | Test Pilot: finish 5 levels |
+| Manta | Pickup range 25% wider | Combo window 0.4 s shorter | Collector: 2,000 energy in total |
+| Bulwark | Shield recharges 30% faster | OVERDRIVE 1 s shorter | Ironclad: finish a level on Hard |
+| Phantom | Near misses pay 50% more score and energy | Orbs charge 15% less | Rival: beat a ghost |
+| Comet | OVERDRIVE lasts 1.5 s longer | Energy charges 10% slower | Remixer: clear 5 Remix levels in a row |
 
 Reach a themed world through a portal and you can start runs there from the Garage. Hexcore, Prism Void and Blackline unlock as starting points through achievements.
 
 ## Levels
 
-Thirty fixed courses in three circuits: the first takes you through twelve worlds, the second through the four far worlds and then the old ones again, harder, and the third through the four newest worlds: Thunderhead, Sunset Plains, Vapor Mall and Toxic Bayou. Each one introduces or mixes hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
+Thirty-six fixed courses in four circuits: the first takes you through twelve worlds, the second through the four far worlds and then the old ones again, harder, and the third through the four newest worlds: Thunderhead, Sunset Plains, Vapor Mall and Toxic Bayou. In the fourth, each level crosses three or four worlds through its own gates, ending with a four-world Grand Finale. Each one introduces or mixes hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
 
 **Each level is wilder than the last.** Later levels bend the road harder, make it sway, thump the camera with the music, and bring set pieces more often:
 
@@ -97,6 +113,16 @@ They stay readable. The road under your craft is always level; only the road ahe
 
 Each solid hazard also wears a **topper** in its world's style, so you can tell the world from its outline: a rooftop antenna in Meridian, a beach umbrella on Sol Coast, coral spikes, a small pyramid, a snow cap with icicles, a gumdrop, a gravestone and cross, lava spikes, a leafy bush, a gilded dome, a radar dish, a pagoda roof, a warning beacon, a hex emitter, a crystal cluster, a lightning rod, a thatched roof, a marble head in sunglasses and a leaking barrel. The glowing edges and floor markings keep the shared colour code, so a themed hazard still reads at a glance.
 
+**Remix** opens once you finish level 12. Each play builds a new course from the levels' own parts: three of the worlds you have reached, a random set of hazards and, every third rank, a boss. Clear it to rank up (longer, hotter and deeper in the difficulty curve, with 100 FLUX per rank); one crash ends the streak.
+
+## Ghosts, clips, photos and music
+
+- **Ghosts.** Your best run on each level, today's Daily, this week's Weekly and each endless mode and difficulty is saved as a translucent ghost craft that races beside you next time. The HUD shows how far ahead or behind you are. After any run, **RACE THIS RUN** (G) replays the same course against the run you just did.
+- **Share a ghost.** **SHARE GHOST CODE** copies a text code; a friend pastes it under **GHOSTS** on the main menu and races your exact run, offline. Codes are about 600 characters for a short level and a few thousand for a long endless run. Daily and Weekly codes only work for that day or week.
+- **Clips.** While you race, the game keeps the last 15 to 30 seconds of video and sound. Press **C** (or **SAVE CLIP** on the pause and results screens) to save it to your downloads folder as a 1280×720 video: MP4 where the browser can encode it, otherwise WebM. Turn it off under Replays in Settings.
+- **Photo mode.** Pause and pick **PHOTO MODE** (or press P while racing). Orbit the frozen scene with the mouse or WASD, zoom, tilt, change the lens, try seven filters (None, Noir, Sepia, Arctic, Vapor, Punch, 8-Bit) and press Enter to save a PNG.
+- **Jukebox.** **JUKEBOX** on the main menu plays every world's song, with its boss mix, a play-all queue and a visualizer. Each track unlocks when you first reach its world.
+
 ## Upgrades
 
 Every run earns **FLUX**, and new level stars earn a bonus. Spend it on five upgrades with five ranks each: Shield Capacitor, Orb Magnet, OVERDRIVE Core, Pre-Charge and Combo Keeper.
@@ -112,18 +138,18 @@ Each rank of **OVERDRIVE Core** raises your OVERDRIVE a level, and every level a
 | LV5 | SUPERNOVA | The tunnel burns in every colour and the gates spin; smashes score double |
 | LV6 | HYPERNOVA | Space twists around you; OVERDRIVE ends in a nova that clears 80 m |
 
-Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.
+Upgrades apply everywhere except the Daily Challenge and Weekly Gauntlet, which stay the same for everyone.
 
 ## Unlocks
 
-The 31 achievements unlock paint jobs, starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
+The 37 achievements unlock craft, paint jobs, starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
 
 ## Good to know
 
 - **Saves** are stored on this PC in `%LOCALAPPDATA%\OVERDRIVE`. Deleting that folder resets everything.
 - **Sticky Keys**: tapping Shift five times normally opens a Windows dialog. The launcher turns off only that shortcut while the game runs and restores it on exit. If the launcher is force-closed, the shortcut returns at your next sign-in.
 - **Slow PC?** Adaptive resolution is on by default. You can also pick Low or Medium in Settings.
-- **Motion or light sensitivity**: turn down camera shake, screen flashes and motion blur in Settings.
+- **Accessibility**: **Colour-blind hazard symbols** add a shape to each hazard's face on top of its colour: an X on blocks to go around, an up arrow on barriers to jump, a down arrow on gates to slide under. **Reduced flashing** calms lightning, flicker, beat pulses, OVERDRIVE flashes and blinking HUD warnings. You can also turn down camera shake, screen flashes and motion blur. All of these are under Accessibility in Settings.
 - **Retro look**: the CRT scanlines and chiptune sound effects are on by default; switch either off under RETRO in Settings.
 
 ## Licence
