@@ -1,4 +1,4 @@
-// The three bosses: big faceted machines that hover over the road ahead, built from primitives like
+// The six bosses: big faceted machines that hover over the road ahead, built from primitives like
 // everything else. Each part is one mesh; the whole boss moves through shared uniforms.
 import * as THREE from 'three';
 import { U, addMesh, faceted, damp } from './shared.js';
@@ -8,7 +8,8 @@ const geo = {
   box: (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl: (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n), cone: (r, h, n = 6) => new THREE.ConeGeometry(r, h, n),
 };
 // [geometry, offset, rotation (x, y, z), spin axis (0 none, 1 z, 2 y, 3 x), spin speed, look (0 hull, 1 glow, 2 eye), sway (necks)]
-const P = (g, o, r = [0, 0, 0], ax = 0, sp = 0, look = 0, sway = 0) => ({ g, o, r, ax, sp, look, sway });
+// sway is [phase, amount], or a number whose whole part sets the phase and fraction the amount
+const P = (g, o, r = [0, 0, 0], ax = 0, sp = 0, look = 0, sway = 0) => ({ g, o, r, ax, sp, look, sway: Array.isArray(sway) ? sway : [sway * 3, sway % 1] });
 const MODELS = [
   { tint: '#ff2f9a', glow: '#ffd2ee', parts: [ // THE WARDEN: an eye inside spinning rings, with four pods
     P(geo.ico(2.6, 1), [0, 0, 0], [0, 0, 0], 2, 0.4, 2),
@@ -28,10 +29,29 @@ const MODELS = [
     ...[-1, 0, 1].map((s, h) => P(geo.cone(1.4, 3.2, 5), [s * 8.2, 10.6, 4], [Math.PI / 2, 0, 0], 0, 0, 2, h * 10 + 0.88)),
     ...[-1, 1].map((s) => P(geo.cone(1.6, 5, 4), [s * 5, -2, -2], [0, 0, s * 2.2], 0, 0, 1)),
   ] },
+  { tint: '#6d8bff', glow: '#e2e8ff', parts: [ // THE MANTA: a vast flat ray with glowing gill slits and a whip tail
+    P(geo.oct(1).scale(13, 1.3, 6), [0, 0, 0]), P(geo.oct(1).scale(5, 1.9, 4), [0, 0.7, 1]),
+    ...[-1, 1].map((s) => P(geo.oct(0.9), [s * 2.2, 0.9, 3.6], [0, 0, 0], 2, 1.2, 2)),
+    ...[-1, 1].flatMap((s) => [0, 1, 2].map((k) => P(geo.box(2.6, 0.25, 0.35), [s * (4.5 + k * 1.6), 0.3, 2.2 - k * 0.6], [0, s * 0.35, 0], 0, 0, 1))),
+    ...[0, 1, 2, 3, 4].map((k) => P(geo.cone(0.55 - k * 0.08, 2.6, 4), [0, 0, -6 - k * 2.3], [-Math.PI / 2, 0, 0], 0, 0, k === 4 ? 1 : 0, [-k * 0.7, 0.15 + k * 0.12])),
+    ...[-1, 1].map((s) => P(geo.cone(1.2, 4, 4), [s * 12.6, 0, -1], [0, 0, -s * Math.PI / 2], 0, 0, 0, 30 + s + 0.3)),
+  ] },
+  { tint: '#ffb43a', glow: '#fff0c8', parts: [ // THE COLOSSUS: a great stone head with a crown, flanked by two fists
+    P(geo.box(8, 9, 7), [0, 0, 0]), P(geo.box(9, 1.4, 7.6), [0, 2.2, 0.4]), P(geo.box(3.2, 2.4, 1.2), [0, -2.4, 3.6]),
+    ...[-1, 1].map((s) => P(geo.box(2.2, 0.9, 0.6), [s * 2, 0.9, 3.7], [0, 0, s * 0.2], 0, 0, 2)),
+    ...[-2, -1, 0, 1, 2].map((k) => P(geo.cone(0.9, 3 - Math.abs(k) * 0.6, 4), [k * 1.8, 5.6 - Math.abs(k) * 0.3, 0], [0, 0, 0], 2, 0.8, 1)),
+    ...[-1, 1].flatMap((s) => [P(geo.box(4.2, 4.6, 4.2), [s * 10, -2.5, 2], [0, 0, s * 0.2], 0, 0, 0, 40 + (s + 1) * 5 + 0.7), P(geo.box(4.4, 1, 1), [s * 10, -0.6, 4.2], [0, 0, s * 0.2], 0, 0, 1, 40 + (s + 1) * 5 + 0.7)]),
+  ] },
+  { tint: '#ff4b3a', glow: '#ffd9c8', parts: [ // THE SERPENT: a coiling chain of armoured rings behind a horned head
+    P(geo.ico(2.2, 1).scale(1.1, 0.9, 1.5), [-9, 0, 3], [0, 0, 0], 0, 0, 0, [0.9, 0.9]), P(geo.cone(1.6, 3.6, 5), [-9, -0.2, 6], [Math.PI / 2, 0, 0], 0, 0, 0, [0.9, 0.9]),
+    ...[-1, 1].map((s) => P(geo.oct(0.6), [-9 + s * 1.1, 0.8, 5], [0, 0, 0], 2, 2, 2, [0.9, 0.9])),
+    ...[-1, 1].map((s) => P(geo.cone(0.5, 3.4, 4), [-9 + s * 1.5, 2.3, 1.6], [-0.7, 0, -s * 0.5], 0, 0, 1, [0.9, 0.9])),
+    ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [P(geo.ico(1.9 - k * 0.13, 1), [-6.4 + k * 2.5, 0, 1 - k * 0.3], [0, 0, 0], 0, 0, 0, [-(k + 1) * 0.8, 0.95]), P(geo.ring(1.95 - k * 0.13, 0.22), [-6.4 + k * 2.5, 0, 1 - k * 0.3], [0, Math.PI / 2, 0], 3, 1.5, 1, [-(k + 1) * 0.8, 0.95])]),
+  ] },
 ];
 
 const VS = /* glsl */ `
-  attribute vec3 bary; uniform vec4 uBoss, uPart; uniform vec3 uOff, uRot; uniform float uSway; varying vec3 vB, vN; varying float vLook;
+  attribute vec3 bary; uniform vec4 uBoss, uPart; uniform vec3 uOff, uRot; uniform vec2 uSway; varying vec3 vB, vN; varying float vLook;
   mat3 rx(float a){ float c=cos(a),s=sin(a); return mat3(1,0,0, 0,c,s, 0,-s,c); }
   mat3 ry(float a){ float c=cos(a),s=sin(a); return mat3(c,0,-s, 0,1,0, s,0,c); }
   mat3 rz(float a){ float c=cos(a),s=sin(a); return mat3(c,s,0, -s,c,0, 0,0,1); }
@@ -39,7 +59,7 @@ const VS = /* glsl */ `
     vB = bary; vLook = uPart.w;
     float t = uTime*uPart.y; mat3 sp = uPart.x > 2.5 ? rx(t) : uPart.x > 1.5 ? ry(t) : uPart.x > .5 ? rz(t) : mat3(1.);
     mat3 r = rz(uRot.z)*ry(uRot.y)*rx(uRot.x);
-    vec3 off = uOff; if(uSway > 0.){ off.x += sin(uTime*1.7 + uSway*3.)*fract(uSway)*2.2; off.y += cos(uTime*1.3 + uSway*3.)*fract(uSway)*1.2; }
+    vec3 off = uOff; if(uSway.y > 0.){ off.x += sin(uTime*1.7 + uSway.x)*uSway.y*2.2; off.y += cos(uTime*1.3 + uSway.x)*uSway.y*1.2; }
     vec3 q = r*(sp*position) + off; vN = r*(sp*normal);
     float roll = uBoss.w; q.xy = mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*q.xy;
     gl_Position = place(uBoss.xyz + q*2.1);
@@ -62,7 +82,7 @@ export class Bosses {
     this.models = MODELS.map((m) => {
       const g = new THREE.Group(); g.visible = false; this.group.add(g);
       for (const p of m.parts) {
-        const uniforms = { ...this.u, uPart: { value: new THREE.Vector4(p.ax, p.sp, 1, p.look) }, uOff: { value: new THREE.Vector3(...p.o) }, uRot: { value: new THREE.Vector3(...p.r) }, uSway: { value: p.sway } };
+        const uniforms = { ...this.u, uPart: { value: new THREE.Vector4(p.ax, p.sp, 1, p.look) }, uOff: { value: new THREE.Vector3(...p.o) }, uRot: { value: new THREE.Vector3(...p.r) }, uSway: { value: new THREE.Vector2(...p.sway) } };
         addMesh(g, faceted(p.g), { vs: VS, fs: FS, uniforms }, { reflect: false, order: 2 });
       }
       return { g, tint: new THREE.Color(m.tint), glow: new THREE.Color(m.glow) };

@@ -79,16 +79,16 @@ export const LEVELS = [
   // Circuit two: the four far worlds, then the old ones again, harder
   LV('SKY HIGH', 'cloud', 3000, 1800, ['weave', 'pits', 'drops', 'slalom', 'hurdles', 'lasers'], 'New: laser sweeps. Jump the cyan beams'),
   LV('LOW GRAVITY', 'lunar', 3200, 2000, ['hurdles', 'pits', 'shifters', 'needle', 'lasers', 'rollers'], 'New: rollers rush in at double speed'),
-  LV('PETAL STORM', 'sakura', 3300, 2200, ['slalom', 'ducks', 'popups', 'corridor', 'pendulums', 'drops'], 'New: wrecking balls swing, then hang still'),
+  LV('PETAL STORM', 'sakura', 3300, 2200, ['slalom', 'ducks', 'popups', 'corridor', 'pendulums', 'drops'], 'New: wrecking balls swing, then hang still. Boss: the Manta', 3),
   LV('SCRAP HEAP', 'rust', 3400, 2400, ['crushers', 'squeeze', 'rollers', 'drops', 'pendulums', 'pits'], 'The yard closes in from both sides'),
   LV('NEON RERUN', 'meridian', 3500, 2600, ['needle', 'scatter', 'movers', 'shifters', 'gauntlet'], 'Back where it started. Faster'),
   LV('RIPTIDE', 'coast', 3500, 2700, ['weave', 'pits', 'crushers', 'slalom', 'popups', 'hurdles', 'rollers'], 'Boss: the Hydra rises from the surf', 2),
   LV('ABYSS', 'reef', 3600, 2800, ['movers', 'squeeze', 'corridor', 'drops', 'needle'], 'Deep water, tight walls'),
   LV('MIRAGE', 'dune', 3600, 2900, ['popups', 'shifters', 'pits', 'lasers', 'crushers', 'rollers'], 'Nothing stays where it was'),
-  LV('AVALANCHE', 'frost', 3700, 3000, ['drops', 'slalom', 'ducks', 'needle', 'pendulums', 'gauntlet'], 'The sky keeps falling'),
+  LV('AVALANCHE', 'frost', 3700, 3000, ['drops', 'slalom', 'ducks', 'needle', 'pendulums', 'gauntlet'], 'The sky keeps falling. Boss: the Serpent', 5),
   LV('DEAD OF NIGHT', 'haunt', 3800, 3100, ['squeeze', 'shifters', 'popups', 'corridor', 'movers', 'drops'], 'Read every telegraph'),
   LV('ERUPTION', 'caldera', 4000, 3300, ['gauntlet', 'crushers', 'pits', 'rollers', 'lasers', 'drops'], 'Everything at once, at full heat'),
-  LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums'], 'Boss: the Warden returns. The last run', 0),
+  LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums'], 'Boss: the Colossus. The last run', 4),
 ];
 export function levelMode(i, diff) {
   const L = LEVELS[i], D = DIFFS[diff];

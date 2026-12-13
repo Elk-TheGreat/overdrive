@@ -1,9 +1,13 @@
 // In-game HUD. DOM writes only happen when a displayed value changes.
 import { toKmh, COMBO_TIERS, COMBO_TIME, OD } from '../core/config.js';
 import { WORLDS } from '../game/worlds.js';
+import { POWERS } from '../game/generator.js';
 
 export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 const SEGS = 20;
+// The reactor's energy gauge: twenty arc segments over a half dial that rises from the bottom edge.
+const arc = (i) => { const a0 = (180 + i * 9 + 0.9) * Math.PI / 180, a1 = a0 + 7.2 * Math.PI / 180, P = (a) => `${(60 + 50 * Math.cos(a)).toFixed(2)} ${(60 + 50 * Math.sin(a)).toFixed(2)}`; return `<path d="M${P(a0)}A50 50 0 0 1 ${P(a1)}"/>`; };
+const SHORT = { magnet: 'MAGNET', double: 'x2 SCORE', warp: 'WARP', barrier: 'BARRIER' };
 
 export class Hud {
   constructor(root) {
@@ -15,12 +19,14 @@ export class Hud {
       <div class="h-bl"><div class="h-speed"><b data-h="speed">0</b><span>KM/H</span></div><div class="h-sbar"><i data-h="sbar"></i></div></div>
       <div class="h-br" data-h="cbox"><div class="h-mult" data-h="mult">x1</div><div class="h-combo"><b data-h="combo">0</b> COMBO</div>
         <div class="h-cbar"><i data-h="cbar"></i></div><div class="h-nbar"><i data-h="nbar"></i></div></div>
-      <div class="h-od" data-h="od"><div class="h-odl"><span data-h="odl">OVERDRIVE</span><span class="h-shield" data-h="shield"></span></div>
-        <div class="h-segs">${'<i></i>'.repeat(SEGS)}</div></div>
+      <div class="h-od" data-h="od"><div class="h-pws" data-h="pws"></div>
+        <div class="h-dial"><svg viewBox="0 0 120 62"><path class="h-spin" d="M21 60A39 39 0 0 1 99 60"/><path class="h-spin2" d="M27 60A33 33 0 0 1 93 60"/><g class="h-segs">${Array.from({ length: SEGS }, (_, i) => arc(i)).join('')}</g></svg>
+          <b data-h="odv">0</b><span data-h="odl">OVERDRIVE</span></div>
+        <div class="h-side"><span class="h-shield" data-h="shield"></span></div></div>
       <div class="h-gate" data-h="gate"><div></div><div></div></div><div class="h-hint" data-h="hint"></div><div class="h-banner" data-h="banner"></div><div class="h-bossbar" data-h="bossbar"><b data-h="bossname"></b><i><s data-h="bosshp"></s></i></div><div class="h-pops" data-h="pops"></div><div class="h-toasts" data-h="toasts"></div><div class="h-frame"></div>`;
     this.root = root; this.e = {}; this.c = {};
     root.querySelectorAll('[data-h]').forEach((n) => { this.e[n.dataset.h] = n; });
-    this.segs = [...root.querySelectorAll('.h-segs i')];
+    this.segs = [...root.querySelectorAll('.h-segs path')]; this.chips = {};
     this.shown = 0;
   }
   txt(k, v) { if (this.c[k] !== v) { this.c[k] = v; this.e[k].textContent = v; } }
@@ -28,7 +34,7 @@ export class Hud {
   cls(el, name, on) { const k = name + (el.dataset.h || 'root'); if (this.c[k] !== on) { this.c[k] = on; el.classList.toggle(name, on); } }
   reset(sim, best) {
     this.best = best; this.shown = 0; this.e.pops.innerHTML = ''; this.e.banner.className = 'h-banner'; this.e.banner.innerHTML = ''; this.hint(null); this.gate(null);
-    this.e.time.style.display = sim.mode.limit ? '' : 'none';
+    this.e.time.style.display = sim.mode.limit ? '' : 'none'; this.e.pws.innerHTML = ''; this.chips = {};
     this.txt('best', best ? `BEST ${fmt(best)}` : 'SET A RECORD');
     this.cls(this.root, 'zen', !!sim.mode.zen); this.cls(this.root, 'record', false);
   }
@@ -46,14 +52,25 @@ export class Hud {
     const on = sim.od > 0, v = on ? sim.od / OD.time : sim.energy / 100, n = Math.ceil(v * SEGS - 0.001);
     if (this.c.seg !== n) { this.c.seg = n; this.segs.forEach((s, i) => s.classList.toggle('on', i < n)); }
     this.cls(this.root, 'od', on); this.cls(this.e.od, 'ready', !on && sim.energy >= 100); this.cls(this.e.od, 'ending', on && sim.od < 1.5);
-    this.txt('odl', on ? `OVERDRIVE ${sim.od.toFixed(1)}` : sim.energy >= 100 ? 'PRESS E' : 'OVERDRIVE');
+    this.txt('odl', on ? 'OVERDRIVE' : sim.energy >= 100 ? 'PRESS E' : 'ENERGY'); this.txt('odv', on ? sim.od.toFixed(1) : String(Math.floor(sim.energy)));
+    this.powers(sim);
     this.txt('shield', !sim.mode.shield ? '' : sim.shield ? 'SHIELD UP' : sim.mode.regen ? `SHIELD ${Math.floor((sim.shieldT / sim.mode.regen) * 100)}%` : 'SHIELD LOST'); this.cls(this.e.shield, 'down', !!sim.mode.shield && !sim.shield);
     if (sim.mode.limit) { this.txt('time', sim.timeLeft.toFixed(sim.timeLeft < 10 ? 1 : 0)); this.cls(this.e.time, 'low', sim.timeLeft < 10); }
   }
+  powers(sim) { // a chip per active power-up, with the time it has left
+    const live = Object.keys(sim.pw).filter((k) => sim.pw[k] > 0); if (sim.bubble) live.push('barrier');
+    const P = this.e.pws;
+    for (const k in this.chips) if (!live.includes(k)) { const c = this.chips[k].el; c.classList.add('gone'); setTimeout(() => c.remove(), 250); delete this.chips[k]; }
+    for (const k of live) {
+      if (!this.chips[k]) { const el = document.createElement('div'); el.className = 'chip'; el.style.setProperty('--c', POWERS[k].tint); el.innerHTML = `<b>${SHORT[k]}</b><i><s></s></i>`; P.append(el); this.chips[k] = { el, bar: el.querySelector('s'), v: -1 }; }
+      const c = this.chips[k], v = k === 'barrier' ? 1 : Math.round((sim.pw[k] / POWERS[k].time) * 200) / 200;
+      if (c.v !== v) { c.v = v; c.bar.style.transform = `scaleX(${v})`; c.el.classList.toggle('low', k !== 'barrier' && sim.pw[k] < 1.8); }
+    }
+  }
   bump(k) { const n = this.e[k]; n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }
-  pop(text, sub, x, y, kind = '') {
+  pop(text, sub, x, y, kind = '', tint = '') {
     const P = this.e.pops; while (P.childElementCount > 5) P.firstChild.remove();
-    const d = document.createElement('div'); d.className = `pop ${kind}`; d.style.left = `${x}px`; d.style.top = `${y}px`; d.innerHTML = `<b>${text}</b>${sub ? `<span>${sub}</span>` : ''}`;
+    const d = document.createElement('div'); d.className = `pop ${kind}`; d.style.left = `${x}px`; d.style.top = `${y}px`; if (tint) d.style.setProperty('--c', tint); d.innerHTML = `<b>${text}</b>${sub ? `<span>${sub}</span>` : ''}`;
     d.addEventListener('animationend', () => d.remove()); P.append(d);
   }
   gate(worlds, side) { // the two destinations, left and right, with the one you are lined up for lit

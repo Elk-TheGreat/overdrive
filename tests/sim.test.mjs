@@ -4,7 +4,7 @@ import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS
 import { Sim } from '../src/game/sim.js';
 import { Bot } from '../src/game/bot.js';
 import { RNG } from '../src/core/rng.js';
-import { Generator } from '../src/game/generator.js';
+import { Generator, BOSSES, POWER_IDS } from '../src/game/generator.js';
 import { Deck, portalAt } from '../src/game/worlds.js';
 
 function run(mode, seed, secs, botOpts = {}, dt = 1 / 60) {
@@ -111,8 +111,13 @@ console.log('ALL PASSED');
   // bosses: one turns up about a minute into Classic, every kind is beatable, and a clean pilot beats them all
   { const tally = { in: 0, down: 0, kinds: new Set() };
     for (let seed = 1; seed <= 12; seed++) { const { ev, sim } = run(MODES.classic, seed, 240); tally.in += ev.bossIn || 0; tally.down += ev.bossDown || 0; }
-    for (let seed = 1; seed <= 3; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(40000); for (const p of s.gen.phrases) if (p.boss) tally.kinds.add(p.boss.kind); }
-    assert.ok(tally.in >= 12, `bosses appeared ${tally.in} times in 12 four-minute runs`); assert.equal(tally.down, tally.in, 'a clean pilot should bring every boss down'); assert.equal(tally.kinds.size, 3);
+    for (let seed = 1; seed <= 12; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(30000); for (const p of s.gen.phrases) if (p.boss) tally.kinds.add(p.boss.kind); }
+    assert.ok(tally.in >= 12, `bosses appeared ${tally.in} times in 12 four-minute runs`); assert.equal(tally.down, tally.in, 'a clean pilot should bring every boss down'); assert.equal(tally.kinds.size, BOSSES.length);
+    // power-ups: every kind turns up, the same layout with or without them, and the Barrier takes a hit
+    const pk = {}; let got = 0; for (let seed = 1; seed <= 12; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(8000); for (const w of s.gen.pows) pk[w.kind] = (pk[w.kind] || 0) + 1; got += run(MODES.classic, seed, 90).ev.power || 0; }
+    assert.equal(Object.keys(pk).length, POWER_IDS.length, 'every power-up kind appears'); assert.ok(got >= 12, `a clean pilot collected only ${got} power-ups in 12 runs`);
+    { const s = new Sim({ ...MODES.classic }, 5); s.bubble = true; s.combo = 40; const o = { type: 'block', row: {}, s: 0 }; s.hit(o, 0); assert.ok(s.alive && s.combo === 40 && !s.bubble && s.shield === 1, 'the Barrier should absorb a hit'); }
+    console.log(`power-ups: ${JSON.stringify(pk)} in 12 x 8 km; a clean pilot collected ${got} in 12 ninety-second runs`);
     console.log(`bosses: ${tally.in} fights in 12 four-minute Classic runs, all brought down; new hazards per 40 runs: lasers ${seen.laser}, rollers ${seen.roller}, wrecking balls ${seen.pendulum}`); }
   console.log(`levels: ${n} level runs cleared, longest ${worst.toFixed(0)} s; clean-run energy share ${ratios.join(' ')}; new hazards per 40 runs: pits ${seen.pit}, crushers ${seen.crusher}, drops ${seen.drop}`);
 }

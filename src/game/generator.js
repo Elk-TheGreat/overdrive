@@ -62,15 +62,29 @@ export const BOSSES = [
   { name: 'THE WARDEN', attacks: ['drops', 'lasers', 'drops', 'needle'] },
   { name: 'THE JUGGERNAUT', attacks: ['rollers', 'crushers', 'rollers', 'scatter'] },
   { name: 'THE HYDRA', attacks: ['pendulums', 'popups', 'movers', 'pendulums'] },
+  { name: 'THE MANTA', attacks: ['lasers', 'shifters', 'drops', 'lasers'] },
+  { name: 'THE COLOSSUS', attacks: ['crushers', 'pendulums', 'popups', 'crushers'] },
+  { name: 'THE SERPENT', attacks: ['rollers', 'movers', 'lasers', 'weave'] },
 ];
 const NOT_ZEN = ['gauntlet', 'squeeze', 'slalom', 'needle', 'popups'];
+// Power-ups float at the end of a breather, on the racing line. They come from their own dice, so a
+// level's course is the same with or without them.
+export const POWERS = {
+  magnet: { name: 'MAGNET', desc: 'Every orb flies to you', time: 9, tint: '#38d8ff' },
+  double: { name: 'DOUBLE SCORE', desc: 'Everything pays twice', time: 9, tint: '#ffc93a' },
+  warp: { name: 'TIME WARP', desc: 'The world slows down', time: 6, tint: '#b26bff' },
+  barrier: { name: 'BARRIER', desc: 'Shrugs off the next hit', time: 0, tint: '#46ff9c' },
+  charge: { name: 'OVERCHARGE', desc: 'OVERDRIVE ready now', time: 0, tint: '#ff5fd2' },
+};
+export const POWER_IDS = Object.keys(POWERS);
 
 export class Generator {
   constructor(mode, seed) {
     this.mode = mode;
-    this.rng = new RNG(seed);
+    this.rng = new RNG(seed); this.prng = new RNG((seed ^ 0x51f15e) + 977); this.pows = []; this.powGap = 2;
+    this.bossN = this.prng.int(0, BOSSES.length - 1); // endless runs open with a different boss each time
     this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = []; this.pads = [];
-    this.ev = 0; this.lastEvent = ''; this.bossN = 0; this.bossDone = false;
+    this.ev = 0; this.lastEvent = ''; this.bossDone = false;
     this.nextId = 1;
     this.prev = { s: 0, end: 20, lane: 2, action: NONE };
     this.lastPhrase = '';
@@ -103,7 +117,7 @@ export class Generator {
   }
   nextPhrase() {
     const m = this.mode;
-    if (m.boss != null && !this.bossDone && this.prev.end >= m.length * 0.34) { this.bossDone = true; this.fight(m.boss); return; }
+    if (m.boss != null && !this.bossDone && this.prev.end >= m.length * 0.28) { this.bossDone = true; this.fight(m.boss); return; }
     while (eventAt(this.ev) < this.prev.end - this.v * 3) this.ev++; // a long boss fight skips the slots it covered
     if (this.prev.end + this.v >= eventAt(this.ev)) {
       const k = this.ev++;
@@ -228,6 +242,11 @@ export class Generator {
       const side = lane <= 2 ? lane + r.int(1, 2) : lane - r.int(1, 2);
       this.orb(start + len * 0.6, laneX(side), r.chance(0.5) ? 2.3 : 0.9, true);
     }
+    if (a.s > 0 && !this.mode.noPowers && --this.powGap <= 0 && this.prng.chance(0.45)) { // a power-up where the line settles
+      const pool = POWER_IDS.filter((k) => !(this.mode.zen && k === 'barrier') && k !== this.lastPow);
+      const kind = this.lastPow = this.prng.pick(pool); this.powGap = 2 + this.prng.int(0, 2);
+      this.pows.push({ id: this.nextId++, s: start + len * 0.82, x: laneX(lane), y: 1.05, kind, got: false });
+    }
     const wp = { s: start + len, end: start + len, lane, action: NONE };
     this.prev = wp;
     this.path.push(wp);
@@ -255,7 +274,7 @@ export class Generator {
     const B = BOSSES[kind], ph = this.phrase; ph.boss = { kind, strikes: 0 };
     this.reward(2.4, this.prev.lane);
     for (let wave = 0; wave < 3; wave++) {
-      for (let i = 0; i < 2 + wave; i++) this[B.attacks[(i + wave) % B.attacks.length]](2);
+      for (let i = 0; i < 1 + wave + (wave && !this.mode.length ? 1 : 0); i++) this[B.attacks[(i + wave) % B.attacks.length]](2); // shorter on a fixed course, so it always ends before the finish
       for (let i = 0; i < 4; i++) { this.hop(this.step(1, i ? 1 : 0), 0.7); this.orb(this.prev.end, laneX(this.prev.lane), 0.95, false, true); ph.boss.strikes++; }
     }
     ph.boss.hp = Math.ceil(ph.boss.strikes * 0.7);
@@ -415,7 +434,7 @@ export class Generator {
     const shift = (a, done) => { let i = 0; while (i < a.length && done(a[i])) i++; if (i) a.splice(0, i); };
     if (this.obstacles.length && this.obstacles[0].s < s) this.obstacles = this.obstacles.filter((o) => o.s + o.len > s);
     if (this.orbs.length && (this.orbs[0].s < s || this.orbs[0].got)) this.orbs = this.orbs.filter((o) => o.s > s && !o.got);
-    shift(this.pads, (p) => p.s < s);
+    shift(this.pads, (p) => p.s < s); shift(this.pows, (p) => p.s < s);
     shift(this.rows, (r) => r.passed);
     shift(this.path, (w) => w.end < s);
     shift(this.phrases, (p) => p.done);

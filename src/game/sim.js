@@ -2,7 +2,7 @@
 import {
   PLAYER, LANES, LANE_W, laneX, VIEW_AHEAD, SCORE, ENERGY, COMBO_TIERS, COMBO_TIME, OD, baseSpeed, toKmh,
 } from '../core/config.js';
-import { BOSSES, Generator, obstacleX, obstacleY } from './generator.js';
+import { BOSSES, POWERS, Generator, obstacleX, obstacleY } from './generator.js';
 import { Deck, portalAt } from './worlds.js';
 
 const STEP = 1 / 120;
@@ -22,18 +22,19 @@ export class Sim {
     this.energy = mode.startEnergy; this.ready = false;
     this.od = 0; this.odUsed = 0; this.odSmash = 0; this.odBlend = 0; this.grace = 0;
     this.shield = mode.shield; this.shieldT = 0; this.invuln = 0; this.slow = 0;
+    this.pw = { magnet: 0, double: 0, warp: 0 }; this.bubble = false; this.warpBlend = 0;
     this.orbStreak = 0; this.orbT = 0; this.alive = true; this.over = false; this.finished = false; this.sector = 1; this.lastHit = 0;
     this.odTime = mode.odTime || OD.time; this.odMax = mode.odMax || OD.maxTime; this.comboTime = mode.comboTime || COMBO_TIME; this.magnet = mode.magnet || 1;
     if (mode.length) this.portal = { s: mode.length, worlds: [world, world], finish: true }; else this.nextPortal();
     this.stats = {
-      orbs: 0, prisms: 0, bosses: 0, events: 0, near: 0, dodges: 0, perfect: 0, smashes: 0, bestSmash: 0, overdrives: 0, hits: 0, maxCombo: 0,
+      orbs: 0, prisms: 0, bosses: 0, events: 0, powers: 0, near: 0, dodges: 0, perfect: 0, smashes: 0, bestSmash: 0, overdrives: 0, hits: 0, maxCombo: 0,
       maxMult: 1, worlds: 1, maxSpeed: 0, jumps: 0, slides: 0, nearStreak: 0, bestNearStreak: 0, cleanDist: 0,
     };
     this.gen.ensure(VIEW_AHEAD);
   }
   emit(type, data = {}) { data.type = type; this.events.push(data); }
   get invincible() { return this.od > 0 || this.grace > 0; }
-  get multTotal() { return this.mult * (this.od > 0 ? 2 : 1) * (this.surge ? 2 : 1); }
+  get multTotal() { return this.mult * (this.od > 0 ? 2 : 1) * (this.surge ? 2 : 1) * (this.pw.double > 0 ? 2 : 1); }
 
   // ---- input -------------------------------------------------------------
   move(dir) {
@@ -75,7 +76,9 @@ export class Sim {
     // speed
     this.odBlend += ((this.od > 0 ? 1 : 0) - this.odBlend) * (1 - Math.exp(-dt * (this.od > 0 ? 9 : 2.6)));
     this.boost *= Math.exp(-dt * 1.4); this.slow *= Math.exp(-dt * 2.4);
-    this.speed = baseSpeed(m, this.dist) * (1 + (OD.speed - 1) * this.odBlend + this.boost) * (1 - this.slow);
+    this.warpBlend += ((this.pw.warp > 0 ? 1 : 0) - this.warpBlend) * (1 - Math.exp(-dt * 3));
+    for (const k in this.pw) if (this.pw[k] > 0 && (this.pw[k] -= dt) <= 0) { this.pw[k] = 0; this.emit('powerEnd', { kind: k }); }
+    this.speed = baseSpeed(m, this.dist) * (1 + (OD.speed - 1) * this.odBlend + this.boost) * (1 - this.slow) * (1 - 0.3 * this.warpBlend);
     const ds = this.speed * dt;
     this.dist += ds;
     st.maxSpeed = Math.max(st.maxSpeed, toKmh(this.speed));
@@ -230,13 +233,19 @@ export class Sim {
       const ds = o.s - this.dist;
       if (ds > 46) break;
       if (o.got || ds < -2.5) continue;
-      if (hot || o.pull > 0) { // OVERDRIVE pulls everything in
+      if (hot || o.pull > 0 || (this.pw.magnet > 0 && ds < 34)) { // OVERDRIVE and the magnet pull everything in
         o.pull = Math.min(1, o.pull + dt * 4);
         const k = 1 - Math.exp(-dt * 26 * o.pull * (1 - clamp(ds / 46, 0, 1)));
         o.px += (p.x - o.px) * k; o.py += (cy - o.py) * k;
       }
       const m = this.magnet;
       if (Math.abs(ds) < 1.3 * m && Math.abs(o.px - p.x) < (o.prism ? 1.3 : 1.15) * m && Math.abs(o.py - cy) < 1.25 * m) this.take(o, hot);
+    }
+    for (const w of this.gen.pows) {
+      const ds = w.s - this.dist;
+      if (ds > 3) break;
+      if (w.got || ds < -2) continue;
+      if (Math.abs(ds) < 1.5 && Math.abs(w.x - p.x) < 1.5 && Math.abs(w.y - cy) < 1.8) this.power(w);
     }
     for (const b of this.gen.pads) { // boost pads: drive over one for a kick of speed
       const ds = b.s - this.dist;
@@ -248,6 +257,15 @@ export class Sim {
         this.emit('pad', { pts: this.addScore(SCORE.pad), x: b.x });
       }
     }
+  }
+  power(w) {
+    w.got = true; this.stats.powers++;
+    const k = w.kind, P = POWERS[k];
+    if (P.time) this.pw[k] = P.time;
+    if (k === 'barrier') this.bubble = true;
+    if (k === 'charge') { if (this.od > 0) this.extend(2.5); else { this.energy = 99.9; this.addEnergy(1); } }
+    this.addCombo(3, true);
+    this.emit('power', { kind: k, x: w.x, pts: this.addScore(SCORE.pad * 2) });
   }
   take(o, hot) {
     o.got = true;
@@ -265,7 +283,7 @@ export class Sim {
     const b = this.boss; if (!b || b.down) return;
     b.hp = Math.max(0, b.hp - (hot ? 2 : 1)); this.addScore(SCORE.strike);
     this.emit('strike', { boss: b });
-    if (b.hp <= 0) { b.down = true; this.stats.bosses = (this.stats.bosses || 0) + 1; this.addEnergy(40); this.addCombo(10, true); this.emit('bossDown', { boss: b, pts: this.addScore(SCORE.boss) }); }
+    if (b.hp <= 0) { b.down = true; this.stats.bosses = (this.stats.bosses || 0) + 1; (this.stats.bossKinds ||= []).push(b.kind); this.addEnergy(40); this.addCombo(10, true); this.emit('bossDown', { boss: b, pts: this.addScore(SCORE.boss) }); }
   }
 
   // ---- outcomes ----------------------------------------------------------
@@ -289,6 +307,7 @@ export class Sim {
     if (o.row.phrase) o.row.phrase.hit = true;
     this.stats.nearStreak = 0;
     if (m.zen) { this.invuln = 0.5; this.slow = 0.18; this.emit('ghost', { o, x, zen: true }); return; }
+    if (this.bubble) { this.bubble = false; this.invuln = 1.2; this.emit('bubble', { o, x }); return; } // the barrier takes it, combo and all
     this.stats.hits++; this.lastHit = this.dist;
     const lost = this.combo;
     this.setCombo(0);

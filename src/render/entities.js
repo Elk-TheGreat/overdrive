@@ -2,7 +2,17 @@
 // Colour is the language: magenta = go around, cyan = jump, violet-white = slide.
 import * as THREE from 'three';
 import { ADD, addMesh, Instances, faceted } from './shared.js';
-import { obstacleX, obstacleY } from '../game/generator.js';
+import { obstacleX, obstacleY, POWERS, POWER_IDS } from '../game/generator.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+// One silhouette per power-up, so it reads before its colour does.
+const POW_SHAPES = {
+  magnet: () => new THREE.TorusGeometry(0.46, 0.17, 5, 12, Math.PI * 1.2).rotateZ(-Math.PI * 0.1 + Math.PI),
+  double: () => mergeGeometries([new THREE.OctahedronGeometry(0.36).translate(-0.3, 0, 0), new THREE.OctahedronGeometry(0.36).translate(0.3, 0, 0)]),
+  warp: () => mergeGeometries([new THREE.ConeGeometry(0.42, 0.5, 6).translate(0, 0.25, 0).rotateX(Math.PI), new THREE.ConeGeometry(0.42, 0.5, 6).translate(0, 0.25, 0)].map((g) => g.toNonIndexed())).translate(0, 0, 0),
+  barrier: () => new THREE.DodecahedronGeometry(0.5),
+  charge: () => new THREE.OctahedronGeometry(0.4).scale(0.6, 1.5, 0.6),
+};
 
 const HAZ = /* glsl */ `
   const vec3 HOT = vec3(1.,.05,.30), JUMPC = vec3(.02,.80,1.), SLIDEC = vec3(.50,.16,1.);
@@ -152,6 +162,33 @@ export class Entities {
           if(vL.y > .5){ float an = atan(vU.y,vU.x)+uTime*1.5; a += smoothstep(.07,.0,abs(r-.72))*step(.3,fract(an*.955))*1.1; }
           vec3 tint = vL.y > 1.5 ? vec3(1.,.72,.15) : mix(vec3(.1,.75,1.), vec3(1.,.2,.8), vL.y); gl_FragColor = vec4(tint*a*smoothstep(1.,.8,r)*exp(-vDepth*vDepth/62500.)*(1.+uOD*.5), 1.); }`,
     }, { order: 5 });
+    // Power-ups: a faceted emblem in the power's colour, inside a spinning cage of light
+    this.pow = POWER_IDS.map((k) => {
+      const g0 = POW_SHAPES[k](), inst = new Instances(faceted(g0.index ? g0.toNonIndexed() : g0), { iPos: 4 }, 8);
+      addMesh(scene, inst.geo, {
+        uniforms: { uPc: { value: new THREE.Color(POWERS[k].tint) } },
+        vs: /* glsl */ `attribute vec4 iPos; attribute vec3 bary; varying vec3 vB, vN;
+          void main(){ vB = bary; float t = uTime*2.2 + iPos.w, c = cos(t), s = sin(t); mat2 m = mat2(c,s,-s,c);
+            vec3 q = position*1.25; q.xz = m*q.xz; vN = normal; vN.xz = m*vN.xz; gl_Position = place(iPos.xyz + q); }`,
+        fs: /* glsl */ `uniform vec3 uPc; varying vec3 vB, vN;
+          void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.6+.03, vB); float e = 1.-min(l.x,min(l.y,l.z)), f = .5+.5*normalize(vN).z;
+            vec3 c = uPc*(.25 + f*.7) + mix(uPc, vec3(1.), .5)*e*(1.4 + .6*sin(uTime*8.)) + vec3(.2)*pow(f, 8.);
+            gl_FragColor = vec4(fog(c, 300.), 1.); }`,
+      }, { reflect: false, order: 3 });
+      return inst;
+    });
+    this.cage = new Instances(new THREE.PlaneGeometry(1, 1), { iPos: 4, iCol: 4 }, 24);
+    addMesh(scene, this.cage.geo, {
+      ...ADD, side: THREE.DoubleSide,
+      vs: /* glsl */ `attribute vec4 iPos, iCol; varying vec2 vU; varying vec4 vC;
+        void main(){ vU = uv*2.-1.; vC = iCol; gl_Position = place(iPos.xyz + vec3(position.xy*iPos.w, 0.)); }`,
+      fs: /* glsl */ `varying vec2 vU; varying vec4 vC;
+        void main(){ float r = length(vU), an = atan(vU.y, vU.x);
+          float ring = smoothstep(.05, .0, abs(r - .78))*step(.45, fract(an*1.273 + uTime*.9)) + smoothstep(.035, .0, abs(r - .62))*step(.5, fract(-an*.955 + uTime*1.4))*.8;
+          float a = (exp(-r*r*4.)*.35 + ring*1.3)*smoothstep(1., .85, r)*(.85 + .15*sin(uTime*10.));
+          gl_FragColor = vec4(vC.rgb*a*exp(-vDepth*vDepth/62500.), 1.); }`,
+    }, { order: 5 });
+    this.powC = POWER_IDS.map((k) => new THREE.Color(POWERS[k].tint));
     this.y = { y0: 0, y1: 0, k: 1 };
   }
   setOrb(id) {
@@ -161,15 +198,16 @@ export class Entities {
     this.core.geo.setDrawRange(0, g.attributes.position.count);
   }
 
-  update(sim, time) {
+  update(sim, time, lens = null) { // lens: hide whatever would fly through a camera standing on the road
+    const inLens = (x, y0, z, hw, len) => lens && Math.abs(x - lens.x) < hw + 2.2 && Math.abs(z - len / 2 - lens.z) < len / 2 + 2.6 && y0 < lens.y + 1.4;
     const { solid, field, mover, mark, core, halo, ball } = this, y = this.y;
-    for (const i of [solid, field, mover, mark, core, halo, ball]) i.reset();
+    for (const i of [solid, field, mover, mark, core, halo, ball, this.cage, ...this.pow]) i.reset();
     const put = (inst, x, yy, z, w, a, b, c, kind) => { const i = inst.next(); if (i >= 0) { inst.set('iPos', i, x, yy, z, w); inst.set('iSize', i, a, b, c, kind); } };
     for (const o of sim.gen.obstacles) {
       if (o.dead) continue;
       const ds = o.s - sim.dist; if (ds > 335) break;
       const z = o.roll ? -ds * (1 + o.roll) : -ds, x = obstacleX(o, ds); obstacleY(o, ds, y); // rollers are drawn twice as far out and close twice as fast
-      const w = o.hw * 2, h = y.y1 - y.y0;
+      const w = o.hw * 2, h = y.y1 - y.y0; if (inLens(x, y.y0, z, o.hw, o.len)) continue;
       if (o.type === 'low' || o.type === 'high') {
         put(field, x, y.y0, z, 0, w, h, o.len, o.type === 'low' ? 3 : 4);
         put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, o.type === 'low' ? 1 : 2);
@@ -200,12 +238,19 @@ export class Entities {
     for (const b of sim.gen.pads) { const ds = b.s - sim.dist; if (ds > 300) break; if (ds > -4) put(mark, b.x, 0, -ds + 1.6, b.got ? 0.25 : 1, 2.4, 1, 3.2, 6); }
     for (const o of sim.gen.orbs) {
       if (o.got) continue;
-      const ds = o.s - sim.dist; if (ds > 300) break;
+      const ds = o.s - sim.dist; if (ds > 300) break; if (inLens(o.px, o.py - 0.4, -ds, 0.4, 0.4)) continue;
       const i = core.next(); if (i < 0) break; halo.next();
       const s = (o.prism ? 1.9 : 1) * Math.min(1, (300 - ds) / 40), bob = o.prism ? Math.sin(time * 3 + o.id) * 0.12 : 0;
       core.set('iPos', i, o.px, o.py + bob, -ds, o.id * 0.35); core.set('iLook', i, s * (o.strike ? 1.7 : 1), o.strike ? 2 : o.prism ? 1 : 0, 0, 0);
       halo.set('iPos', i, o.px, o.py + bob, -ds, 0); halo.set('iLook', i, s * (o.strike ? 1.7 : 1), o.strike ? 2 : o.prism ? 1 : 0, 0, 0);
     }
-    for (const i of [solid, field, mover, mark, core, halo, ball]) i.commit();
+    for (const w of sim.gen.pows) {
+      if (w.got) continue;
+      const ds = w.s - sim.dist; if (ds > 300) break; if (ds < -3) continue;
+      const k = POWER_IDS.indexOf(w.kind), inst = this.pow[k], i = inst.next(), j = this.cage.next(), bob = Math.sin(time * 3 + w.id) * 0.15, c = this.powC[k];
+      if (i >= 0) inst.set('iPos', i, w.x, w.y + bob, -ds, w.id);
+      if (j >= 0) { this.cage.set('iPos', j, w.x, w.y + bob, -ds, 3.4); this.cage.set('iCol', j, c.r, c.g, c.b, 0); }
+    }
+    for (const i of [solid, field, mover, mark, core, halo, ball, this.cage, ...this.pow]) i.commit();
   }
 }

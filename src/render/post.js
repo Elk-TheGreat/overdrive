@@ -31,12 +31,12 @@ export class Post {
       uCRT: { value: 1 },
       tex: t(), bloom: t(), uBloom: { value: 0.9 }, uBlur: { value: 0 }, uChroma: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.55) },
       uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uVig: { value: 1 }, uHurt: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 },
-      uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 },
+      uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 }, uWarp: { value: 0 },
     };
     this.comp = pass(/* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tex, bloom; uniform vec2 uCenter; uniform vec4 uFlash, uShock; uniform vec3 uTint;
-      uniform float uCRT, uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade;
+      uniform float uCRT, uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade, uWarp;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       void main(){
         vec2 cu = vUv - .5; cu *= 1. + dot(cu*vec2(uAspect*.6, 1.), cu*vec2(uAspect*.6, 1.))*.07*uCRT; // a gently curved tube
@@ -69,6 +69,12 @@ export class Post {
         if(uStyle > 2.5) c = mix(c, vec3(l)*vec3(1.05,1.,1.12) + max(c - l, 0.)*vec3(.9,.1,.5), uOD*.8);   // whiteout: bleached grade
         c = mix(vec3(l), c, uSat);
         c += uTint*uOD*edge*.06;
+        { // OVERDRIVE speed lines: thin radial streaks racing out of the vanishing point
+          float an = atan(q.y, q.x), id = floor(an*55.), hh = h(vec2(id, floor(uTime*7. + id*.37)));
+          float s = fract(r*1.6 - uTime*5.5 - hh*5.);
+          c += mix(uTint, vec3(1.), .5)*step(.86, hh)*smoothstep(.0, .1, s)*smoothstep(.5, .12, s)*smoothstep(.32, .9, r)*uOD*1.4;
+        }
+        c = mix(c, c*vec3(.85,.8,1.25) + vec3(.03,.0,.06)*smoothstep(.3,1.,r), uWarp*.8); // TIME WARP: a cold violet stillness
         c *= 1. - smoothstep(.5, 1.25, length((vUv-.5)*vec2(uAspect*.8,1.15))*1.15)*.75*uVig;
         c += vec3(1.,.04,.35)*uHurt*smoothstep(.35,1.,length((vUv-.5)*vec2(1.3,1.5)));
         c = mix(c, uFlash.rgb*2.2, uFlash.a);

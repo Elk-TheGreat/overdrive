@@ -6,6 +6,8 @@ import { Environment, look } from './environment.js';
 import { Portals } from './portal.js';
 import { Entities } from './entities.js';
 import { Bosses } from './boss.js';
+import { Warp } from './warp.js';
+import { POWERS } from '../game/generator.js';
 import { Ship } from './ship.js';
 import { Particles, SHAPE } from './particles.js';
 import { toKmh } from '../core/config.js';
@@ -36,11 +38,12 @@ export class View {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.r.outputColorSpace = THREE.LinearSRGBColorSpace; // the composite pass encodes sRGB itself
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 1200);
-    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); this.ents = new Entities(this.scene); this.boss = new Bosses(this.scene); this.ship = new Ship(this.scene); this.parts = new Particles(this.scene);
+    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); this.ents = new Entities(this.scene); this.boss = new Bosses(this.scene); this.warp = new Warp(this.scene); this.ship = new Ship(this.scene); this.parts = new Particles(this.scene);
     this.post = new Post(this.r);
     this.fx = { trauma: 0, flash: 0, flashC: WHITE, shock: 0, shockR: 9, punch: 0, hurt: 0, kick: 0, chroma: 0 };
     this.opt = { blur: 0.25, shake: 0.5, flash: 0.6, bloom: 0.45, fov: 66 };
     this.camT = 0; this.garage = 0; this.offset = 0; this.orbit = 0; this.look = new THREE.Vector3(0, 1.2, -14);
+    this.shotT = 0; this.shot = 0; this.gP = new THREE.Vector3(5, 1.4, -1); this.gL = new THREE.Vector3(0, 0.8, -1.5);
     this.time = 0; this.scale = 1; this.dead = false; this.fxShape = 0; this.x = 0; this.y = 0;
     this.setOD('hyperlight');
   }
@@ -122,6 +125,13 @@ export class View {
       case 'shield': P.emit(p.x, y, 0, 0, 0, 0, 0.6, CYAN, 1.2, 1.8, SHAPE.ring, 0); break;
       case 'land': P.burst(8, { x: p.x, y: 0.1, z: 0.2, w: 1.4, speed: 4, back: 8, life: 0.3, colors: [U.uA.value.clone()], size: 0.3, scroll: 0.3 }); this.shake(0.05); break;
       case 'jump': P.emit(p.x, 0.15, 0.4, 0, 0, 0, 0.3, CYAN, 0.7, 1.1, SHAPE.ring, 0.3); break;
+      case 'power': {
+        const c = C(POWERS[e.kind].tint); this.flash(c, 0.07); f.punch += 0.6; f.chroma = Math.max(f.chroma, 0.8);
+        P.burst(50, { x: p.x, y, z: -1, speed: 7, back: -14, up: 3, life: 0.55, colors: [c, WHITE], size: 0.36, gain: 1.6, shape: SHAPE.shard, scroll: 0.05 });
+        for (let i = 0; i < 3; i++) P.emit(p.x, y, -i * 1.5, 0, 0, -3 - i * 4, 0.55, i % 2 ? WHITE : c, 1.3, 2 + i, SHAPE.ring, 0);
+        break;
+      }
+      case 'bubble': this.warp.burst(); this.flash(C('#46ff9c'), 0.12); this.shake(0.4); f.chroma = 1.6; P.burst(60, { x: p.x, y, z: -1, speed: 9, back: -12, up: 3, life: 0.6, colors: [C('#46ff9c'), WHITE], size: 0.4, gain: 1.6, shape: SHAPE.shard, scroll: 0.2 }); break;
       case 'bossIn': this.shake(0.25); this.flash(MAG, 0.12); break;
       case 'strike': { this.boss.struck(); const b = this.boss.pos; P.burst(30, { x: b.x, y: b.y, z: b.z, w: 3, h: 3, speed: 14, life: 0.6, colors: [GOLD, WHITE], size: 1.2, gain: 2, scroll: 0 }); this.shake(0.08); break; }
       case 'bossDown': { const b = this.boss.pos; for (let k = 0; k < 3; k++) P.burst(80, { x: b.x, y: b.y, z: b.z, w: 10, h: 6, d: 6, speed: 26, life: 1.4, colors: [GOLD, WHITE, MAG], size: 1.6, gain: 2.4, scroll: 0, gravity: 9 }); this.flash(WHITE, 0.5); this.shock(1); this.shake(0.6); break; }
@@ -138,9 +148,9 @@ export class View {
     const flicker = sim.od > 0 && sim.od < 1.2 ? 0.82 + 0.18 * Math.sin(this.time * 15) : 1;
     U.uOD.value = od * flicker;
     this.env.update(raw, { od, odPal: this.odStyle.pal, speed: U.uSpeed.value, playerX: p.x, curve: mode === 'garage' ? 0.2 : 1 });
-    this.ents.update(sim, this.time); this.portals.update(mode === 'game' ? sim.portal : null, sim.dist, look, sim.portalSide);
+    this.ents.update(sim, this.time, mode === 'garage' ? this.cam.position : null); this.portals.update(mode === 'game' ? sim.portal : null, sim.dist, look, sim.portalSide);
     this.ship.update(dt, sim, { time: this.time, visible: !this.dead });
-    this.bossPos = this.boss.update(dt, sim, p);
+    this.bossPos = this.boss.update(dt, sim, p); this.warp.update(dt, sim, this.ship.group, this.odStyle.pal);
 
     // continuous emission: slide sparks, overdrive embers
     if (!this.dead && dt > 0) {
@@ -160,6 +170,14 @@ export class View {
     const a = g > 0.01 ? -0.55 + Math.sin(this.orbit) * 1.1 * g - 0.1 : -0.62 + Math.sin(this.orbit) * 0.1, R = 5.6 - g * 1.7;
     pM.set(p.x * 0.6 + Math.sin(a) * R, 1.35 + g * 0.45 + Math.sin(this.orbit * 1.3) * 0.12, Math.cos(a) * R);
     lM.set(p.x * 0.6, 0.75 - g * 0.25, -1.5 + g * 1.4);
+    if (g > 0.01) { // the garage: a camera crew films the craft from three angles in turn
+      if ((this.shotT += raw) > 6 || this.side == null) { if (this.shotT > 6) { this.shotT = 0; this.shot = (this.shot + 1) % SHOTS.length; } this.side = p.x > 0.5 ? -1 : 1; }
+      if (this.side > 0 && p.x > 1.6) this.side = -1; else if (this.side < 0 && p.x < -1.6) this.side = 1; // swing across when the craft crowds the lens
+      const [P, L, F] = SHOTS[this.shot], sx = this.x, sy = this.y; this.gF = damp(this.gF || 40, F, 2.4, raw);
+      this.gP.x = damp(this.gP.x, Math.max(-6.2, Math.min(6.2, sx + P[0] * (this.shot < 2 ? this.side : 1))), 2.4, raw); this.gP.y = damp(this.gP.y, P[1] + sy * 0.5, 2.4, raw); this.gP.z = damp(this.gP.z, P[2], 2.4, raw);
+      this.gL.x = damp(this.gL.x, sx + L[0] * (this.shot < 2 ? this.side : 1), 5, raw); this.gL.y = damp(this.gL.y, L[1] + sy * 0.7, 5, raw); this.gL.z = damp(this.gL.z, L[2], 3, raw);
+      pM.lerp(this.gP, g); lM.lerp(this.gL, g);
+    }
     pG.set(this.x * 0.78, 5.3 + this.y * 0.25 - (p.slide > 0 ? 0.35 : 0) - od * 0.35, 7.6 + pull + od * 0.5); lG.set(this.x * 0.6, 0.55 + this.y * 0.15, -14);
     cam.position.lerpVectors(pM, pG, e); this.look.lerpVectors(lM, lG, e);
     const s = f.trauma * f.trauma * o.shake, t = this.time * 31, rum = (U.uSpeed.value * 0.012 + od * 0.03) * o.shake * e;
@@ -168,9 +186,9 @@ export class View {
     cam.lookAt(this.look);
     cam.rotateZ((-p.vx * 0.0024 + f.kick * 0.035 * o.shake) * e + Math.sin(t * 1.3) * 0.035 * s);
     const wide = Math.min(1, (this.w / this.h) / 1.6);
-    cam.fov = (46 + (o.fov - 46) * e) + e * (U.uSpeed.value * 9 + od * 12 - f.punch * 4.5 * (f.punch > 0 ? 1 : 0.6)) + (1 - wide) * 14;
+    cam.fov = (46 + (o.fov - 46) * e) - (46 - (this.gF || 46)) * g * (1 - e) + e * (U.uSpeed.value * 9 + od * 12 - f.punch * 4.5 * (f.punch > 0 ? 1 : 0.6)) + (1 - wide) * 14;
     cam.fov = Math.max(30, Math.min(128, cam.fov));
-    this.offset = (1 - e) * (this.w > 900 ? 0.17 + g * 0.06 : 0.05);
+    this.offset = (1 - e) * (this.w > 900 ? 0.17 + g * 0.07 : 0.05);
     if (this.offset > 0.002) cam.setViewOffset(this.w, this.h, -this.w * this.offset, 0, this.w, this.h); else if (cam.view) cam.clearViewOffset();
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
 
@@ -183,7 +201,7 @@ export class View {
     u.uChroma.value = (0.0004 + U.uSpeed.value * 0.0006 + od * 0.003 + f.chroma * 0.011) * (od > 0.2 && this.odStyle.style === 2 ? 1.8 : 1);
     u.uFlash.value.set(f.flashC.r, f.flashC.g, f.flashC.b, Math.min(0.85, f.flash * o.flash)); u.uHurt.value = f.hurt * (0.3 + 0.7 * o.flash);
     u.uShock.value.set(this.scr(0), this.scr(1), f.shockR, f.shock);
-    u.uSat.value = damp(u.uSat.value, this.dead ? 0.25 : this.env.air.mesh.visible ? 1.25 : 1, 3, raw);
+    u.uSat.value = damp(u.uSat.value, this.dead ? 0.25 : (this.env.air.mesh.visible ? 1.25 : 1) * (1 - sim.warpBlend * 0.35), 3, raw); u.uWarp.value = sim.warpBlend;
   }
   scr(i) { if (!i) { vs.set(this.ship.group.x, this.ship.group.y + 0.3, 0).project(this.cam); return vs.x * 0.5 + 0.5; } return vs.y * 0.5 + 0.5; }
   render() { this.post.render(this.scene, this.cam); }
@@ -191,10 +209,15 @@ export class View {
   warm() {
     this.r.compile(this.scene, this.cam);
     const e = this.ents;
-    for (const i of [e.solid, e.field, e.mover, e.mark, e.core, e.halo, e.ball]) if (!i.geo.instanceCount) i.geo.instanceCount = 1;
+    for (const i of [e.solid, e.field, e.mover, e.mark, e.core, e.halo, e.ball, e.cage, ...e.pow]) if (!i.geo.instanceCount) i.geo.instanceCount = 1;
     for (const m of this.boss.models) m.g.visible = true;
     const id = this.env.id; this.portals.show(true); for (const w in WORLDS) { this.env.set(w); this.render(); }
     this.portals.show(false); this.env.set(id); this.boss.off();
   }
 }
+// garage camera angles: [position, look-at] relative to the craft
+// (side and front stand outside the track, so nothing on the road flies through the lens)
+// (side and front stand on whichever half of the road has more room; anything about to hit the lens is hidden)
+export const SHOTS = [[[5.6, 1.7, -0.6], [-0.5, 0.7, 0.2], 40], [[2.8, 1.4, -8.5], [0, 0.7, 0.3], 38], [[-0.6, 2.3, 5.4], [0.2, 0.45, -1.5], 44]];
+export const SHOT_NAMES = ['SIDE CAM', 'FRONT CAM', 'CHASE CAM'];
 const pM = new THREE.Vector3(), pG = new THREE.Vector3(), lM = new THREE.Vector3(), lG = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();

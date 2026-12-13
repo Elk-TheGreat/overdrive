@@ -108,7 +108,8 @@ export class UI {
         const has = prog.has(c, k), a = unlockedBy(c, k);
         return `<button class="nav item ${k === eq ? 'on first' : ''} ${has ? '' : 'locked'}" data-act="equip" data-v="${k}"><b>${name}</b><span>${has ? desc : a ? `Locked: ${a.desc.toLowerCase()}` : 'Locked: reach it through a portal'}</span><u>${k === eq ? 'EQUIPPED' : has ? 'EQUIP' : 'LOCKED'}</u></button>`; }).join('')}</div>
       ${c === 'env' ? `<p class="note">Runs start here; portals take you onward. Now playing: ${SONG_NAMES[eq]} (${WORLDS[eq].genre.toLowerCase()})</p>` : ''}
-      <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
+      <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>
+      <div class="livecam"><i></i>LIVE <b id="camname">SIDE CAM</b><span>Your craft, flying with everything you have equipped</span></div>`;
   }
   stats() {
     const t = this.d.totals, rec = this.stab === 'records', got = ACHIEVEMENTS.filter((a) => this.d.ach[a.id]).length;

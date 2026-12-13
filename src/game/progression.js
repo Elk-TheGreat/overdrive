@@ -34,6 +34,8 @@ export const ACHIEVEMENTS = [
   A('slayer', 'GIANT SLAYER', 'Bring down a boss', 1, (r) => r.bosses || 0),
   A('titan', 'TITAN FALL', 'Bring down two bosses in one run', 2, (r) => r.bosses || 0),
   A('showtime', 'SHOWTIME', 'Clear 6 events in one run', 6, (r) => r.events || 0),
+  A('powertrip', 'POWER TRIP', 'Collect 6 power-ups in one run', 6, (r) => r.powers || 0),
+  A('hunter', 'MONSTER HUNTER', 'Bring down all six bosses', 6, (r, d) => new Set([...(d.bossKinds || []), ...(r.bossKinds || [])]).size),
 ];
 
 export const ITEMS = {

@@ -29,7 +29,8 @@ Clipping the edge of a hazard while changing lanes slides you off it instead of 
 - **Energy orbs** build your combo and the OVERDRIVE meter. If you stop collecting, the combo fades one tier at a time.
 - **Near misses** pay big. Leave a hazard's path at the last instant, or shave past its edge.
 - **Perfect**: clear a whole sequence and collect its energy.
-- **OVERDRIVE**: doubled multiplier, triple-value orbs that fly to you, and you smash straight through hazards. Smashing and collecting make it last longer.
+- **OVERDRIVE**: doubled multiplier, triple-value orbs that fly to you, and you smash straight through hazards. Smashing and collecting make it last longer. It kicks in with a beat of hit-stop, then the road becomes a warp tunnel: light streaks, hex gates rushing past and an energy aura around the craft.
+- **Power-ups** float at the end of a breather, on the racing line: **Magnet** (every orb flies to you), **Double Score**, **Time Warp** (the world slows for six seconds), **Barrier** (a bubble that takes the next hit and keeps your combo) and **Overcharge** (OVERDRIVE ready on the spot). Active ones show beside the reactor gauge at the bottom of the screen, with the time they have left.
 - **Shield** (Classic): absorbs one hit and recharges after 16 seconds. A second hit before then ends the run. Daily gives you one shield with no recharge.
 
 Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 seconds, each hit costs 5), **Zen** (no damage) and **Daily Challenge** (one seeded course with a modifier, changing at midnight UTC).
@@ -51,9 +52,11 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 
 **Events.** Between portals the road stages a set piece, announced a moment before it starts: **Orb Rush** (a river of orbs across the whole road), **Surge** (hazards at their densest, double score while it lasts) and **Boost Lane** (pads that kick you forward). Clear one cleanly for a bonus.
 
-**Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut** or **The Hydra**. It throws three waves of its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 18 and 24 end in a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
+**Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut**, **The Hydra**, **The Manta**, **The Colossus** or **The Serpent**. It throws three waves of its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 15, 18, 21 and 24 have a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
 
 **Songs** run about two minutes before they repeat, with a hook variation, a breakdown and a build back into the drop.
+
+The **Garage** films your craft live from three camera angles while you browse, with your trail, impact effects, energy shape and OVERDRIVE style in action.
 
 Reach a themed world through a portal and you can start runs there from the Garage. Hexcore, Prism Void and Blackline unlock as starting points through achievements.
 
@@ -67,7 +70,7 @@ Every run earns **FLUX**, and new level stars earn a bonus. Spend it on five upg
 
 ## Unlocks
 
-The 29 achievements unlock starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
+The 31 achievements unlock starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
 
 ## Good to know
 

@@ -6,9 +6,9 @@ import { Input } from './core/input.js';
 import { Sim } from './game/sim.js';
 import { Bot } from './game/bot.js';
 import { WORLDS } from './game/worlds.js';
-import { JUMP, SLIDE } from './game/generator.js';
+import { JUMP, SLIDE, POWERS } from './game/generator.js';
 import { Progression, ITEMS } from './game/progression.js';
-import { View } from './render/view.js';
+import { View, SHOT_NAMES } from './render/view.js';
 import { Audio } from './audio/audio.js';
 import { Hud, fmt } from './ui/hud.js';
 import { UI } from './ui/ui.js';
@@ -119,9 +119,16 @@ class Game {
     d.flux -= cost; d.up[id] = l + 1; this.save.write(); this.audio.unlock(); this.ui.refresh(); return true;
   }
   quit() { this.save.write(); this.go('bye'); this.audio.music?.stop(0.4); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(() => window.close(), 250); }
-  preview(c) { // show the item off on the live craft
+  showcase(dt) { // the garage films the craft in action: OVERDRIVE and impacts go off on their own
+    const n = (this.demoT || 0) + dt; this.demoT = n;
+    if (Math.floor(n / 10.5) !== Math.floor((n - dt) / 10.5)) this.preview('od', true);
+    else if (Math.floor((n + 3) / 3.5) !== Math.floor((n + 3 - dt) / 3.5) && this.sim.od <= 0) this.preview('fx', true);
+    const el = document.getElementById('camname'), name = SHOT_NAMES[this.view.shot]; if (el && el.textContent !== name) el.textContent = name;
+  }
+  preview(c, auto) { // show the item off on the live craft
     if (this.state !== 'garage') return; const p = this.sim.p, v = this.view;
-    if (c === 'od') { this.sim.energy = 100; this.sim.od = 0; this.sim.overdrive(); this.sim.od = 2.4; }
+    if (!auto && { trail: 1, od: 1 }[c]) { this.view.shot = 2; this.view.shotT = 0; } else if (!auto && c === 'fx') { this.view.shot = 0; this.view.shotT = 0; }
+    if (c === 'od') { this.sim.energy = 100; this.sim.od = 0; this.sim.overdrive(); this.sim.od = auto ? 3.2 : 2.4; }
     if (c === 'fx') for (let i = 0; i < 3; i++) setTimeout(() => v.on({ type: 'orb', prism: true, o: { px: p.x + (i - 1) * 1.1, py: 1.2 } }, this.sim), i * 130);
   }
   key(c) {
@@ -147,7 +154,7 @@ class Game {
         case 'overdrive': a.overdrive(); break; case 'odend': a.odend(); break; case 'ready': a.ready_(); break; case 'smash': a.smash(e.n, pan); break;
         case 'warn': a.warn(e.o.type === 'mover' || e.o.type === 'crusher' ? 'mover' : e.o.type === 'popup' || e.o.type === 'drop' ? 'popup' : 'shift', Math.max(-0.9, Math.min(0.9, e.x / 5))); break;
         case 'jump': a.jump(); break; case 'land': a.land(); break; case 'slide': a.slide(); break; case 'lane': a.lane(e.dir); break; case 'scrape': a.scrape(e.side * -0.7); break;
-        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'bossIn': a.bossIn(); a.music.boss = true; break; case 'finish': a.music.boss = false; break; case 'strike': a.strike(); break; case 'bossDown': a.bossDown(); a.music.boss = false; break; case 'bossEscape': a.odend(); a.music.boss = false; break; case 'portal': a.portal(); a.music.travel(e.world); break;
+        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'power': a.power(e.kind); break; case 'bubble': a.bubble(); break; case 'powerEnd': a.powerEnd(); break; case 'bossIn': a.bossIn(); a.music.boss = true; break; case 'finish': a.music.boss = false; break; case 'strike': a.strike(); break; case 'bossDown': a.bossDown(); a.music.boss = false; break; case 'bossEscape': a.odend(); a.music.boss = false; break; case 'portal': a.portal(); a.music.travel(e.world); break;
       }
       switch (e.type) {
         case 'orb': if (e.prism) h.pop('PRISM', `+${fmt(e.pts)}`, sx, sy, 'prism'); break;
@@ -156,12 +163,14 @@ class Game {
         case 'perfect': h.pop('PERFECT', `+${fmt(e.pts)}`, innerWidth / 2, innerHeight * (h.bannerOn() ? 0.44 : 0.3), 'perfect'); break;
         case 'bossIn': h.banner('WARNING', `${e.boss.name} APPROACHING`, 'boss', '#ff3b5c'); break;
         case 'strike': h.struck(); break;
-        case 'bossDown': h.banner(`${e.boss.name} DOWN`, `+${fmt(e.pts)}`, 'event', '#ffd45c'); break;
+        case 'bossDown': { const d = this.save.data; d.bossKinds = [...new Set([...(d.bossKinds || []), e.boss.kind])]; } h.banner(`${e.boss.name} DOWN`, `+${fmt(e.pts)}`, 'event', '#ffd45c'); break;
         case 'bossEscape': h.banner('IT GOT AWAY', `${e.boss.max - e.boss.hp} of ${e.boss.max} hits`, ''); break;
         case 'event': h.banner(EVENT_NAMES[e.name][0], EVENT_NAMES[e.name][1], 'event', '#ffd45c'); break;
         case 'eventEnd': h.banner(e.ok ? `${EVENT_NAMES[e.name][0]} CLEAR` : `${EVENT_NAMES[e.name][0]} OVER`, e.ok ? `+${fmt(e.pts)}  ${e.got} of ${e.of}` : `${e.got} of ${e.of}`, e.ok ? 'event' : '', e.ok ? '#ffd45c' : ''); break;
         case 'pad': h.bump('mult'); break;
-        case 'overdrive': h.banner('OVERDRIVE', '', 'od'); break;
+        case 'power': h.pop(POWERS[e.kind].name, POWERS[e.kind].desc, innerWidth / 2, innerHeight * (h.bannerOn() ? 0.5 : 0.36), 'power', POWERS[e.kind].tint); break;
+        case 'bubble': h.pop('BARRIER BROKEN', 'Combo saved', innerWidth / 2, innerHeight * 0.36, 'power', POWERS.barrier.tint); break;
+        case 'overdrive': h.banner('OVERDRIVE', '', 'od'); this.slow(0.2, 0.4); break; // a beat of hit-stop, then the launch
         case 'odend': if (e.smashed > 3) h.banner(`${e.smashed} SMASHED`, 'OVERDRIVE complete', 'good'); break;
         case 'smash': if (e.pts) { h.pop(`SMASH ${e.n}`, `+${fmt(e.pts)}`, sx + (Math.random() - 0.5) * 160, sy - 20, 'smash small'); } break;
         case 'hit': h.pop(e.penalty ? `-${e.penalty} SECONDS` : 'SHIELD DOWN', e.lost > 5 ? `${e.lost} combo lost` : '', innerWidth / 2, innerHeight * 0.36, 'bad'); break;
@@ -173,7 +182,7 @@ class Game {
       }
       switch (e.type) { // controller vibration
         case 'hit': this.input.rumble(0.7, 220); break; case 'death': this.input.rumble(1, 450); break; case 'overdrive': this.input.rumble(0.45, 350); break;
-        case 'near': this.input.rumble(0.18, 70); break; case 'pad': this.input.rumble(0.3, 90); break; case 'strike': this.input.rumble(0.5, 120); break; case 'bossDown': this.input.rumble(1, 600); break; case 'portal': case 'finish': this.input.rumble(0.4, 220); break; case 'scrape': this.input.rumble(0.14, 60); break;
+        case 'near': this.input.rumble(0.18, 70); break; case 'pad': this.input.rumble(0.3, 90); break; case 'power': this.input.rumble(0.35, 120); break; case 'bubble': this.input.rumble(0.6, 200); break; case 'strike': this.input.rumble(0.5, 120); break; case 'bossDown': this.input.rumble(1, 600); break; case 'portal': case 'finish': this.input.rumble(0.4, 220); break; case 'scrape': this.input.rumble(0.14, 60); break;
       }
     }
     sim.events.length = 0;
@@ -218,6 +227,7 @@ class Game {
     }
     this.events();
     if (this.state === 'play') this.live(raw);
+    if (s === 'garage') this.showcase(raw); else this.demoT = 0;
     if (this.state === 'dying' && (this.dyingT -= raw) <= 0) this.showOver();
 
     const run = this.state === 'play', spd = Math.min(1, Math.max(0, (sim.speed - 40) / 75));
