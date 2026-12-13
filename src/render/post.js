@@ -28,6 +28,7 @@ export class Post {
         gl_FragColor = vec4(c/16.*gain, 1.);
       }`, { tex: t(), px: { value: new THREE.Vector2() }, gain: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.u = {
+      uCRT: { value: 1 },
       tex: t(), bloom: t(), uBloom: { value: 0.9 }, uBlur: { value: 0 }, uChroma: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.55) },
       uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uVig: { value: 1 }, uHurt: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 },
       uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 },
@@ -35,10 +36,11 @@ export class Post {
     this.comp = pass(/* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tex, bloom; uniform vec2 uCenter; uniform vec4 uFlash, uShock; uniform vec3 uTint;
-      uniform float uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade;
+      uniform float uCRT, uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       void main(){
-        vec2 uv = vUv, q = (uv - uCenter)*vec2(uAspect, 1.); float r = length(q);
+        vec2 cu = vUv - .5; cu *= 1. + dot(cu*vec2(uAspect*.6, 1.), cu*vec2(uAspect*.6, 1.))*.07*uCRT; // a gently curved tube
+        vec2 uv = cu + .5, q = (uv - uCenter)*vec2(uAspect, 1.); float r = length(q);
         // expanding shockwave: uShock = centre.xy, radius, strength
         vec2 sd = (uv - uShock.xy)*vec2(uAspect,1.); float sr = length(sd), band = (sr - uShock.z)/.11;
         uv -= normalize(sd + 1e-5)*exp(-band*band)*uShock.w*.06;
@@ -73,6 +75,11 @@ export class Post {
         c = 1. - exp(-c*1.25);
         c = mix(c*12.92, 1.055*pow(max(c,0.), vec3(1./2.4)) - .055, step(.0031308, c));
         c += (h(gl_FragCoord.xy + fract(uTime*7.)*50.) - .5)*.022;
+        if(uCRT > .5){ // scanlines, an aperture grille and a dark bezel edge
+          float sl = .5 + .5*cos(gl_FragCoord.y*2.0944); c *= .8 + .2*sl;
+          float m = mod(gl_FragCoord.x, 3.); c *= mix(vec3(1.), vec3(m < 1. ? 1.08 : .94, m >= 1. && m < 2. ? 1.08 : .94, m >= 2. ? 1.08 : .94), .6);
+          vec2 e = smoothstep(vec2(0.), vec2(.006, .01), .5 - abs(cu)); c *= e.x*e.y;
+        }
         gl_FragColor = vec4(c*uFade, 1.);
       }`, this.u, { defines: { SAMPLES: 8 } });
     this.mips = [];

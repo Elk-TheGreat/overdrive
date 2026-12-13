@@ -1,4 +1,6 @@
+@import './pixel-font.css';
 :root{--cy:#2fe4ff;--mg:#ff2f9a;--vi:#9a5cff;--ink:#eef4ff;--dim:#c2cce6;--bg:#05040d;
+  --px:"OD Pixel",Bahnschrift,monospace;
   --font:Bahnschrift,"DIN Alternate","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font);user-select:none;-webkit-user-select:none;color-scheme:dark}
@@ -13,7 +15,7 @@ em{font-style:normal;color:var(--cy)}
 /* ---------- menus ---------- */
 #ui{position:fixed;inset:0;pointer-events:none}
 #ui>*{pointer-events:auto}
-.screen{position:absolute;inset:0;animation:in .28s cubic-bezier(.2,.8,.2,1)}
+.screen{position:absolute;inset:0;animation:in .16s cubic-bezier(.2,.8,.2,1)}
 .screen.still,.screen.still *{animation:none}
 @keyframes in{from{opacity:0;transform:translateX(-2.2em)}}
 .s-menu,.s-garage,.s-stats,.s-settings{background:linear-gradient(90deg,#05040dfa 0,#05040dea 38%,#05040d00 72%)}
@@ -127,13 +129,13 @@ input[type=range].sel::-webkit-slider-thumb{box-shadow:0 0 0 3px #2fe4ff88}
 .od .h-segs i.on{background:var(--mg);box-shadow:0 0 1em var(--mg)}.h-od.ending .h-segs i.on{animation:pulse .12s infinite alternate}.od .h-mult{color:#fff;text-shadow:0 0 .35em var(--mg)}
 .h-frame{inset:0;opacity:0;transition:opacity .2s;background:linear-gradient(90deg,#ffffff,transparent 3px calc(100% - 3px),#fff)}.od .h-frame{opacity:.7}
 .bump{animation:bump .28s cubic-bezier(.2,1.6,.4,1)}@keyframes bump{from{transform:skewX(-8deg) scale(1.55)}}
-.pop{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;white-space:nowrap;animation:pop .8s cubic-bezier(.15,.9,.3,1) forwards}
+.pop{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;white-space:nowrap;animation:pop .55s cubic-bezier(.15,.9,.3,1) forwards}
 .pop b{font-size:1.75em;letter-spacing:.05em;font-style:italic}.pop span{font-size:1.15em;color:#fff}.pop.near b{color:var(--mg)}.pop.smash b{color:#fff}.pop.prism b{color:#ff9ad0}.pop.bad b{color:#ff5b8f}.pop.small b{font-size:1.2em}
 /* the hint keeps the middle; PERFECT steps aside */
 .h-hint.show~.h-pops .pop.perfect{margin-left:-21em}
 @keyframes pop{0%{opacity:0;transform:translate(-50%,-10%) scale(1.7)}16%{opacity:1;transform:translate(-50%,-50%) scale(1)}65%{opacity:1}100%{opacity:0;transform:translate(-50%,-170%) scale(.92)}}
 .h-banner{left:0;right:0;top:9vh;text-align:center;opacity:0;will-change:transform,opacity}.h-banner b{display:block;font-size:3.4em;line-height:1;letter-spacing:.05em;font-style:italic}.h-banner span{font-size:1.25em;letter-spacing:.1em;color:#e4e9fa}
-.h-banner.show{animation:ban 1.5s cubic-bezier(.15,.9,.3,1) forwards}.h-banner.od b{font-size:6.4em;color:#fff;text-shadow:0 0 .22em var(--mg)}.h-banner.rec b{color:var(--cy);font-size:4.4em}.h-banner.good b{color:var(--cy)}
+.h-banner.show{animation:ban 1.05s cubic-bezier(.15,.9,.3,1) forwards}.h-banner.od b{font-size:6.4em;color:#fff;text-shadow:0 0 .22em var(--mg)}.h-banner.rec b{color:var(--cy);font-size:4.4em}.h-banner.good b{color:var(--cy)}
 @keyframes ban{0%{opacity:0;transform:translateX(26vw) skewX(-24deg)}16%{opacity:1;transform:none}70%{opacity:1;transform:translateX(-1vw)}100%{opacity:0;transform:translateX(-26vw) skewX(24deg)}}
 .h-gate{left:0;right:0;top:15vh;display:flex;justify-content:center;gap:11em;opacity:0;transform:translateY(-.8em);transition:opacity .15s,transform .15s}.h-gate.show{opacity:1;transform:none}
 .h-gate div{width:15em;padding:.45em 1em .5em;background:#05040dc4;border-bottom:4px solid var(--c);opacity:.6;transition:opacity .1s,transform .1s}.h-gate div:first-child{text-align:right}.h-gate div.on{opacity:1;transform:scale(1.1)}
@@ -149,3 +151,9 @@ input[type=range].sel::-webkit-slider-thumb{box-shadow:0 0 0 3px #2fe4ff88}
 @media (max-width:820px){body{font-size:12px}.keys,.target{display:none}.sets,.ach{grid-template-columns:1fr}.s-menu,.s-garage{background:#05040dc4}.over dl{gap:.7em 1.4em}.h-od{bottom:13em}}
 @media (max-height:640px){body{font-size:12px}}
 @media (prefers-reduced-motion:reduce){.play::after,.logo *{animation:none}}
+
+/* ---- arcade dress: pixel type for everything you read at a glance; long descriptions keep the clean face */
+h1,h2,.nav,.lab,.tabs,.final,.pb,.miss,.fluxwin,.flux,.stars span,.startot,#hud,.h-banner,.pop,.toast b,.lvl em,.lvl b,.item b,.item u,dt,dd,th,td,.mtag span,.links,.modes,.keys kbd{font-family:var(--px);font-style:normal;letter-spacing:.02em}
+.item span,.lvl span,.note,.mtag,.target span,.nexts,.toast span,.earned span,.ach span,.keys,label,p,.h-gate span{font-family:var(--font)}
+.h-score i{font-style:normal;opacity:.25}
+h1{letter-spacing:.06em}.h-banner b,.pop b{text-transform:uppercase}

@@ -57,7 +57,7 @@ class Game {
     if (!k || ['master', 'music', 'sfx'].includes(k)) this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx });
     if (k === 'fullscreen') this.setFullscreen(s.fullscreen);
     if (k === 'dynamic' && !s.dynamic) this.view.setScale(1);
-    this.input.mouseOn = s.mouse; this.input.sens = s.sens; this.input.rumbleOn = s.rumble !== false; $('fps').style.display = s.fps ? 'block' : 'none';
+    this.view.post.u.uCRT.value = s.crt === false ? 0 : 1; this.audio.retro = s.retro !== false; this.input.mouseOn = s.mouse; this.input.sens = s.sens; this.input.rumbleOn = s.rumble !== false; $('fps').style.display = s.fps ? 'block' : 'none';
     if (k) { clearTimeout(this.saveT); this.saveT = setTimeout(() => this.save.write(), 200); }
   }
   equip() { const e = this.save.data.equipped; for (const c in e) if (!ITEMS[c].items[e[c]] || !this.prog.has(c, e[c])) e[c] = Object.keys(ITEMS[c].items)[0]; this.view.equip(e); if (this.audio.ready && this.audio.music.song && MENUS.includes(this.state)) this.startMenuMusic(false); }
@@ -94,7 +94,7 @@ class Game {
   }
   pause() { if (this.state !== 'play') return; this.state = 'pause'; this.input.clear(); this.input.sim = null; this.ui.show('pause', { zen: this.sim.mode.zen }); document.body.classList.remove('racing'); document.exitPointerLock?.(); if (this.audio.ready) this.audio.music.muffle(true); }
   resume() { // ease back in at part speed, so there is no countdown to sit through
-    if (this.state !== 'pause') return; this.state = 'play'; this.ui.show(null); this.input.attach(this.sim); document.body.classList.add('racing'); this.slow(0.25, 0.9);
+    if (this.state !== 'pause') return; this.state = 'play'; this.ui.show(null); this.input.attach(this.sim); document.body.classList.add('racing'); this.slow(0.6, 0.35);
     if (this.save.data.settings.mouse) try { document.documentElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* optional */ }
     if (this.audio.ready) this.audio.music.muffle(false);
   }
@@ -106,7 +106,7 @@ class Game {
     if (level) this.earned.push(...this.prog.check(run)); // level records can complete achievements
     const flux = fluxFor(run) + (level ? level.bonus : 0); this.save.data.flux += flux; this.save.write();
     this.result = { run, res, unlocked: this.earned, next: this.prog.next(run), cause, flux, level };
-    this.input.attach(null); this.state = 'dying'; this.dyingT = this.sim.over || cause === 'RUN COMPLETE' ? 0.35 : 0.95; document.exitPointerLock?.();
+    this.input.attach(null); this.state = 'dying'; this.dyingT = this.sim.over || cause === 'RUN COMPLETE' ? 0.3 : 0.5; document.exitPointerLock?.();
   }
   showOver() {
     this.state = 'over'; this.hudOn(false); document.body.classList.remove('racing'); this.ui.show('over', this.result); this.ui.animateOver();
@@ -153,13 +153,13 @@ class Game {
         case 'near': h.pop(e.streak > 1 ? `NEAR MISS x${e.streak}` : 'NEAR MISS', `+${fmt(e.pts)}`, sx + e.side * innerWidth * 0.06, sy, 'near'); break;
         case 'mult': if (e.up) h.bump('mult'); break;
         case 'perfect': h.pop('PERFECT', `+${fmt(e.pts)}`, innerWidth / 2, innerHeight * 0.3, 'perfect'); break;
-        case 'overdrive': h.banner('OVERDRIVE', '', 'od'); this.slow(0.06, 0.16); break;
+        case 'overdrive': h.banner('OVERDRIVE', '', 'od'); break;
         case 'odend': if (e.smashed > 3) h.banner(`${e.smashed} SMASHED`, 'OVERDRIVE complete', 'good'); break;
         case 'smash': if (e.pts) { h.pop(`SMASH ${e.n}`, `+${fmt(e.pts)}`, sx + (Math.random() - 0.5) * 160, sy - 20, 'smash small'); } break;
-        case 'hit': h.pop(e.penalty ? `-${e.penalty} SECONDS` : 'SHIELD DOWN', e.lost > 5 ? `${e.lost} combo lost` : '', innerWidth / 2, innerHeight * 0.36, 'bad'); this.slow(0.3, 0.3); break;
+        case 'hit': h.pop(e.penalty ? `-${e.penalty} SECONDS` : 'SHIELD DOWN', e.lost > 5 ? `${e.lost} combo lost` : '', innerWidth / 2, innerHeight * 0.36, 'bad'); break;
         case 'portal': this.enterWorld(e); break;
         case 'shield': h.pop('SHIELD RESTORED', '', innerWidth / 2, innerHeight * 0.4, 'small'); break;
-        case 'death': this.slow(0.16, 0.95); this.finish('CRASHED'); break;
+        case 'death': this.slow(0.4, 0.3); this.finish('CRASHED'); break;
         case 'timeup': a.ready && (a.music.stop(0.6), a.sector()); this.finish('TIME UP'); this.coast(); break;
         case 'finish': if (a.ready) { a.perfect(); a.portal(); } h.banner('FINISH', '', 'world', WORLDS[sim.world].tint); this.finish('LEVEL COMPLETE'); this.coast(); break;
       }

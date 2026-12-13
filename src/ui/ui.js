@@ -27,6 +27,7 @@ const SETTINGS = [
     ['quality', 'Quality', 'pick', Object.keys(QUALITY).map((k) => [k, QUALITY[k].name])],
     ['dynamic', 'Adaptive resolution', 'bool'], ['bloom', 'Bloom', 0, 1], ['blur', 'Motion blur', 0, 1], ['fov', 'Field of view', 55, 95], ['fullscreen', 'Fullscreen', 'bool'], ['fps', 'Show frame rate', 'bool']]],
   ['COMFORT', [['shake', 'Camera shake', 0, 1], ['flash', 'Screen flashes', 0, 1]]],
+  ['RETRO', [['crt', 'CRT scanlines', 'bool'], ['retro', 'Chiptune sound effects', 'bool']]],
   ['AUDIO', [['master', 'Master', 0, 1], ['music', 'Music', 0, 1], ['sfx', 'Effects', 0, 1]]],
   ['CONTROLS', [['mouse', 'Mouse steering', 'bool'], ['sens', 'Mouse sensitivity', 0.4, 2], ['rumble', 'Controller vibration', 'bool']]],
 ];
@@ -63,7 +64,7 @@ export class UI {
       }
       if (best) { this.select(best); best.scrollIntoView({ block: 'nearest' }); } return true;
     }
-    if ((code === 'Enter' || code === 'Space' || code === 'NumpadEnter') && this.sel) { if (this.screen === 'over' && performance.now() - this.shownAt < 450) return true; if (!this.sel.matches('input')) this.sel.click(); return true; }
+    if ((code === 'Enter' || code === 'Space' || code === 'NumpadEnter') && this.sel) { if (this.screen === 'over' && performance.now() - this.shownAt < 200) return true; if (!this.sel.matches('input')) this.sel.click(); return true; }
     return false;
   }
   act(a, v, el) {
@@ -166,7 +167,7 @@ export class UI {
   }
   animateOver() {
     this.shownAt = performance.now(); const n = this.root.querySelector('.final'), to = +n.dataset.n, t0 = performance.now();
-    const f = () => { if (!n.isConnected) return; const u = Math.min(1, (performance.now() - t0) / 800), k = 1 - (1 - u) ** 4; n.textContent = fmt(to * k); if (u < 1) requestAnimationFrame(f); }; f(); setTimeout(() => { if (n.isConnected) n.textContent = fmt(to); }, 900);
+    const f = () => { if (!n.isConnected) return; const u = Math.min(1, (performance.now() - t0) / 380), k = 1 - (1 - u) ** 4; n.textContent = fmt(to * k); if (u < 1) requestAnimationFrame(f); }; f(); setTimeout(() => { if (n.isConnected) n.textContent = fmt(to); }, 450);
   }
   bye() { return `<div class="center"><h1>SEE YOU OUT THERE</h1><p>Your progress is saved. You can close this window.</p><button class="nav first big" data-act="menu">BACK TO MENU</button></div>`; }
 }

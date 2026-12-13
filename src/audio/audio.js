@@ -4,6 +4,9 @@ import { Music } from './music.js';
 
 const jitter = (a) => 1 + (Math.random() * 2 - 1) * a;
 
+// Chiptune swaps for noisy samples: [sample, rate, gain].
+const CHIP = { whoosh: ['chipnoise', 1.6, 0.55], glass: ['chiphat', 0.8, 0.8], crunch: ['chipnoise', 0.7, 0.9], riser: ['chipnoise', 2.2, 0.35], crash: ['chipnoise', 0.5, 0.5], bell: ['chiphat', 1.4, 0.7] };
+
 export class Audio {
   constructor(ctx = null) {
     this.vol = { master: 0.8, music: 0.75, sfx: 0.85 };
@@ -44,6 +47,7 @@ export class Audio {
   hit(name, gain, { rate = 1, pan = 0, when = 0, cut = 0 } = {}) {
     if (!this.ctx) return;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner();
+    if (this.retro && CHIP[name]) { const [n, r, k] = CHIP[name]; name = n; rate *= r; gain *= k; }
     s.buffer = this.S[name]; s.playbackRate.value = rate; g.gain.value = gain; p.pan.value = pan;
     if (cut) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; s.connect(f); f.connect(g); } else s.connect(g);
     g.connect(p); p.connect(this.sfxBus); s.start(c.currentTime + when);
@@ -51,8 +55,11 @@ export class Audio {
   note(midi, gain, dur, { type = 'sine', when = 0, pan = 0, to = null, det = 0 } = {}) {
     if (!this.ctx) return;
     gain *= 2; // sits tonal effects above the music bed
+    if (this.retro) { type = type === 'sawtooth' ? 'square' : type === 'sine' ? 'triangle' : type; det = 0; if (type === 'square') gain *= 0.45; }
     const c = this.ctx, t = c.currentTime + when, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner();
-    o.type = type; o.detune.value = det; o.frequency.setValueAtTime(mtof(midi), t); if (to !== null) o.frequency.exponentialRampToValueAtTime(mtof(to), t + dur);
+    o.type = type; o.detune.value = det; o.frequency.setValueAtTime(mtof(midi), t);
+    if (to !== null && this.retro) { const n = Math.max(2, Math.round(dur * 30)); for (let i = 1; i <= n; i++) o.frequency.setValueAtTime(mtof(midi + ((to - midi) * i) / n), t + (dur * i) / n); } // stepped, like an old sound chip
+    else if (to !== null) o.frequency.exponentialRampToValueAtTime(mtof(to), t + dur);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
     p.pan.value = pan; o.connect(g); g.connect(p); p.connect(this.sfxBus); o.start(t); o.stop(t + dur + 0.02);
   }

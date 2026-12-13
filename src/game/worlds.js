@@ -1,3 +1,4 @@
+import { MODES, baseSpeed } from '../core/config.js';
 // The twelve worlds and the portals between them. Pure data and logic: no graphics, no sound.
 import { RNG } from '../core/rng.js';
 
@@ -18,13 +19,16 @@ export const WORLDS = Object.fromEntries([
 ].map((w) => [w.id, w]));
 export const WORLD_IDS = Object.keys(WORLDS);
 
-// A pair of portals stands at each of these distances; the stretch around them is kept clear of hazards.
-export const PORTAL = { first: 600, every: 900, before: 60, after: 0.75 }; // after: seconds of clear road
-export const portalAt = (n) => PORTAL.first + (n - 1) * PORTAL.every;
+// A pair of portals roughly every 45 seconds of Classic racing; the road around them is kept clear of hazards.
+export const PORTAL = { secs: 45, before: 60, after: 0.75 }; // after: seconds of clear road
+const AT = [];
+{ let s = 0, t = 0; for (let n = 1; n <= 300; n++) { while (t < n * PORTAL.secs) { s += baseSpeed(MODES.classic, s) * 0.05; t += 0.05; } AT.push(Math.round(s)); } }
+export const portalAt = (n) => AT[Math.min(n, AT.length) - 1];
 // Moves a planned hazard row (s .. s + len) past a portal if it would crowd it.
 export function clearOfPortals(s, len, v) {
   const after = Math.max(45, v * PORTAL.after);
-  const n = Math.max(1, Math.ceil((s - after - PORTAL.first) / PORTAL.every) + 1), p = portalAt(n);
+  let n = 1; while (n < AT.length && portalAt(n) + after <= s) n++;
+  const p = portalAt(n);
   return s + len > p - PORTAL.before && s < p + after ? p + after : s;
 }
 

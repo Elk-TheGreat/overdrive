@@ -34,7 +34,7 @@ export class Hud {
   }
   update(sim, dt) {
     this.shown += (sim.score - this.shown) * (1 - Math.exp(-dt * 14)); if (sim.score - this.shown < 2) this.shown = sim.score;
-    this.txt('score', fmt(this.shown)); this.bar('bestbar', this.best ? sim.score / this.best : 1);
+    { const v = String(Math.floor(this.shown)), z = Math.max(0, 8 - v.length); if (this.c.score !== v) { this.c.score = v; this.e.score.innerHTML = `<i>${'0'.repeat(z)}</i>${v}`; } } this.bar('bestbar', this.best ? sim.score / this.best : 1);
     this.txt('dist', fmt(sim.dist)); this.txt('sector', sim.mode.length ? `${WORLDS[sim.world].name}  ${Math.min(99, Math.floor((sim.dist / sim.mode.length) * 100))}%` : WORLDS[sim.world].name);
     this.txt('speed', String(Math.round(toKmh(sim.speed) / 3) * 3)); this.bar('sbar', (toKmh(sim.speed) - 250) / 1100);
     this.txt('mult', `x${sim.multTotal}`); this.txt('combo', String(sim.combo));

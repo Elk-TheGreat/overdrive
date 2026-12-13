@@ -25,13 +25,15 @@ const GEO = {
 export class Props {
   constructor() { this.lists = {}; }
   // size and colour are triples; y is the foot of standing shapes and the centre of ball, gem, ring and arch
-  add(shape, x, y, z, size, color, { yaw = 0, tilt = 0, sway = 0, spin = 0, bob = 0, glow = 0, stripe = 0 } = {}) {
-    (this.lists[shape] ||= []).push([x, y, z, yaw, size, color, glow, sway, spin, bob, tilt, stripe]);
+  // ph: animation phase. Parts of one creature share it, so they move as one body.
+  add(shape, x, y, z, size, color, { yaw = 0, tilt = 0, sway = 0, spin = 0, bob = 0, glow = 0, stripe = 0, ph = x * 1.7 + z * 0.37 } = {}) {
+    (this.lists[shape] ||= []).push([x, y, z, yaw, size, color, glow, sway, spin, bob, tilt, stripe, ph]);
   }
   build(parent, loop) {
     for (const k in this.lists) {
-      const l = this.lists[k], inst = new Instances(GEO[k](), { iPos: 4, iSize: 4, iCol: 4, iMove: 4 }, l.length, false);
-      l.forEach(([x, y, z, yaw, s, c, glow, sway, spin, bob, tilt, stripe], i) => {
+      const l = this.lists[k], inst = new Instances(GEO[k](), { iPos: 4, iSize: 4, iCol: 4, iMove: 4, iPh: 1 }, l.length, false);
+      l.forEach(([x, y, z, yaw, s, c, glow, sway, spin, bob, tilt, stripe, ph], i) => {
+        inst.set('iPh', i, ph);
         inst.set('iPos', i, x, y, z, yaw); inst.set('iSize', i, s[0], s[1], s[2], stripe); inst.set('iCol', i, c[0], c[1], c[2], glow); inst.set('iMove', i, sway, spin, bob, tilt);
       });
       inst.n = l.length; inst.commit();
@@ -43,9 +45,9 @@ export class Props {
 }
 
 const VS = /* glsl */ `
-  attribute vec4 iPos, iSize, iCol, iMove; uniform float uLoop; varying vec3 vN, vL; varying vec4 vC; varying float vSt;
+  attribute vec4 iPos, iSize, iCol, iMove; attribute float iPh; uniform float uLoop; varying vec3 vN, vL; varying vec4 vC; varying float vSt;
   void main(){
-    float z = mod(iPos.z + uDist, uLoop) - uLoop + 40., ph = iPos.x*1.7 + iPos.z*.37;
+    float z = mod(iPos.z + uDist, uLoop) - uLoop + 40., ph = iPh;
     vec3 q = position*iSize.xyz, n = normal/iSize.xyz; float c = cos(iMove.w), s = sin(iMove.w); mat2 t = mat2(c,s,-s,c); q.xy = t*q.xy; n.xy = t*n.xy;
     float a = iPos.w + uTime*iMove.y; c = cos(a); s = sin(a); mat2 y = mat2(c,s,-s,c); q.xz = y*q.xz; n.xz = y*n.xz;
     float lift = q.y*q.y/max(iSize.y*iSize.y, 1.); q.x += sin(uTime*1.3 + ph)*iMove.x*min(lift, 1.5); q.y += sin(uTime*.9 + ph)*iMove.z;

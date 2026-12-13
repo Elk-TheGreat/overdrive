@@ -3,7 +3,7 @@ const KEY = 'overdrive.save.v1';
 
 export const DEFAULTS = () => ({
   settings: {
-    quality: 'high', dynamic: true, bloom: 0.45, blur: 0.25, shake: 0.5, flash: 0.6, fov: 66, look: 2, fps: false, fullscreen: location.hash === '#app',
+    quality: 'high', dynamic: true, bloom: 0.45, blur: 0, shake: 0.5, flash: 0.6, fov: 66, look: 3, crt: true, retro: true, fps: false, fullscreen: location.hash === '#app',
     master: 0.8, music: 0.75, sfx: 0.85, mouse: false, sens: 1, rumble: true,
   },
   equipped: { env: 'meridian', trail: 'ion', fx: 'sparks', orb: 'orb', od: 'hyperlight' },
@@ -32,8 +32,8 @@ export class Save {
     }
     this.migrate(raw);
   }
-  // v2 look: older saves keep their scores but pick up the clearer picture settings once.
-  migrate(raw) { if (raw?.settings && raw.settings.look !== 2) { const n = DEFAULTS().settings; for (const k of ['bloom', 'blur', 'shake', 'flash', 'fov', 'look']) this.data.settings[k] = n[k]; this.write(); } }
+  // Newer looks: older saves keep their scores but pick up the current picture settings once (v3: arcade, no motion blur, CRT on).
+  migrate(raw) { if (raw?.settings && raw.settings.look !== 3) { const n = DEFAULTS().settings; for (const k of (raw.settings.look === 2 ? ['blur', 'look', 'crt', 'retro'] : ['bloom', 'blur', 'shake', 'flash', 'fov', 'look', 'crt', 'retro'])) this.data.settings[k] = n[k]; this.write(); } }
   write() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); this.ok = true; } catch { this.ok = false; } }
   reset() { const keep = this.data.settings; this.data = DEFAULTS(); this.data.settings = keep; this.write(); }
 }

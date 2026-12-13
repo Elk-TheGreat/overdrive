@@ -41,16 +41,20 @@ function jungleTree(P, r, x, z, h) {
   for (let i = 0; i < 4; i++) P.add('ball', x + r.range(-0.2, 0.2) * h, h * r.range(0.78, 1.08), z + r.range(-0.2, 0.2) * h, [h * r.range(0.45, 0.7), h * r.range(0.22, 0.34), h * r.range(0.45, 0.7)], vary(r, rgb(0.045, 0.13, 0.035), 0.4));
   for (let i = 0; i < 2; i++) P.add('rod', x + r.range(-0.25, 0.25) * h, h * 0.35, z, [0.12, h * 0.5, 0.12], rgb(0.05, 0.12, 0.03), { sway: 0.5 });
 }
-function dino(P, x, z, s, side) { // a long-necked giant strolling beside the road
-  const c = rgb(0.085, 0.125, 0.075), o = { sway: 0.12 };
-  P.add('ball', x, 6 * s, z, [5 * s, 5 * s, 10 * s], c);
-  for (const [a, b] of [[-1.3, -3], [1.3, -3], [-1.3, 3], [1.3, 3]]) P.add('cyl', x + a * s, 0, z + b * s, [1.6 * s, 5.4 * s, 1.6 * s], c);
-  for (let i = 0; i < 7; i++) P.add('ball', x - side * i * 0.5 * s, (7.4 + i * 1.65) * s, z + (4 + i * 0.95) * s, [(2.5 - i * 0.2) * s, 2.7 * s, (2.5 - i * 0.2) * s], c, o);
-  P.add('ball', x - side * 4 * s, 18.6 * s, z + 11.6 * s, [1.7 * s, 1.5 * s, 3 * s], c, o);
-  for (let i = 0; i < 6; i++) P.add('ball', x, (6 - i * 0.75) * s, z - (5 + i * 1.5) * s, [(2.6 - i * 0.38) * s, (2.4 - i * 0.36) * s, 2.8 * s], c);
+function dino(P, x, z, s, side) { // a long-necked giant grazing beside the road, facing the traffic
+  const c = rgb(0.085, 0.125, 0.075), belly = rgb(0.13, 0.16, 0.09), o = { ph: x + z, sway: 0 }, Q = Math.PI / 2;
+  P.add('ball', x, 7 * s, z, [5.2 * s, 5.6 * s, 11 * s], c, o);
+  P.add('ball', x, 6.2 * s, z + 0.5 * s, [4.6 * s, 4.4 * s, 9.4 * s], belly, o);
+  for (const [a, b] of [[-1.6, -3.2], [1.6, -3.2], [-1.6, 3.4], [1.6, 3.4]]) P.add('cyl', x + a * s, 0, z + b * s, [1.9 * s, 6.4 * s, 1.9 * s], c, o);
+  P.add('cyl', x, 8 * s, z + 3.6 * s, [1.7 * s, 11.5 * s, 1.7 * s], c, { ...o, tilt: -0.55, yaw: Q, sway: 0.06 }); // neck, reaching forward and up
+  P.add('ball', x, 17.4 * s, z + 10.4 * s, [1.9 * s, 1.7 * s, 3.6 * s], c, { ...o, sway: 0.06 });
+  P.add('ball', x + 0.55 * s, 17.9 * s, z + 11.6 * s, [0.35 * s, 0.35 * s, 0.35 * s], rgb(0.9, 0.8, 0.3), { ...o, glow: 0.4, sway: 0.06 });
+  P.add('ball', x - 0.55 * s, 17.9 * s, z + 11.6 * s, [0.35 * s, 0.35 * s, 0.35 * s], rgb(0.9, 0.8, 0.3), { ...o, glow: 0.4, sway: 0.06 });
+  P.add('cone', x, 6.6 * s, z - 4.6 * s, [2.8 * s, 14 * s, 2.8 * s], c, { ...o, tilt: 1.42, yaw: Q }); // tail
+  for (let i = 0; i < 5; i++) P.add('pyr', x, 9.1 * s - Math.abs(i - 2) * 0.4 * s, z + (i - 2) * 2.2 * s, [0.9 * s, 1.3 * s, 0.9 * s], rgb(0.35, 0.16, 0.06), o); // back plates
 }
 function whale(P, x, y, z, s) {
-  const c = rgb(0.035, 0.085, 0.13), o = { bob: 1.2 };
+  const c = rgb(0.035, 0.085, 0.13), o = { bob: 1.2, ph: x + z };
   P.add('ball', x, y, z, [7 * s, 6 * s, 22 * s], c, o); P.add('ball', x, y - 0.9 * s, z + 2 * s, [6 * s, 5 * s, 17 * s], rgb(0.16, 0.24, 0.27), o); P.add('ball', x, y + 0.4 * s, z - 11 * s, [2.4 * s, 2.2 * s, 9 * s], c, o);
   for (const k of [-1, 1]) { P.add('ball', x + k * 2.4 * s, y + 0.5 * s, z - 15 * s, [5 * s, 0.6 * s, 2.4 * s], c, o); P.add('ball', x + k * 4.4 * s, y - 1.6 * s, z + 4 * s, [5 * s, 0.6 * s, 2.2 * s], c, o); }
 }
@@ -88,9 +92,9 @@ export const BUILD_PAINTED = {
     sides(70, (s, u) => { const x = s * r.range(9.5, 46), h = r.range(6, 19); for (let i = 0; i < 2; i++) P.add('cone', x + i * 0.8, 0, u * L + i, [0.6, h * (1 - i * 0.2), 0.25], vary(r, rgb(0.05, 0.22, 0.10)), { sway: 2.2 }); });
     sides(44, (s, u) => { const w = r.range(6, 20); P.add('dome', s * r.range(34, 110), -1, u * L, [w, w * r.range(0.6, 1.8), w], vary(r, rgb(0.06, 0.12, 0.15))); });
     sides(26, (s, u) => { // jellyfish
-      const x = s * r.range(8, 34), y = r.range(7, 20), z = u * L, w = r.range(1.4, 3.6), c = r.chance(0.5) ? rgb(0.30, 0.75, 0.85) : rgb(0.75, 0.55, 0.85);
-      P.add('dome', x, y, z, [w, w * 0.7, w], c, { glow: 0.35, bob: 1.4 });
-      for (let i = 0; i < 4; i++) P.add('cone', x + Math.cos(i * 1.6) * w * 0.26, y, z + Math.sin(i * 1.6) * w * 0.26, [0.14, w * 1.5, 0.14], c, { tilt: Math.PI, glow: 0.2, bob: 1.4 });
+      const x = s * r.range(8, 34), y = r.range(7, 20), z = u * L, w = r.range(1.4, 3.6), c = r.chance(0.5) ? rgb(0.30, 0.75, 0.85) : rgb(0.75, 0.55, 0.85), ph = x + z;
+      P.add('dome', x, y, z, [w, w * 0.7, w], c, { glow: 0.35, bob: 1.4, ph });
+      for (let i = 0; i < 5; i++) P.add('cone', x + Math.cos(i * 1.26) * w * 0.28, y + 0.05, z + Math.sin(i * 1.26) * w * 0.28, [0.16, w * 1.4, 0.16], c, { tilt: Math.PI, glow: 0.2, bob: 1.4, ph });
     });
     for (let i = 0; i < 8; i++) { // shoals
       const x = (i % 2 ? 1 : -1) * r.range(10, 24), y = r.range(5, 13), z = i * 75, c = r.pick([rgb(0.9, 0.55, 0.1), rgb(0.75, 0.8, 0.85)]);
@@ -165,10 +169,13 @@ export const BUILD_PAINTED = {
       for (const k of [-1, 1]) { const tx = x + k * 12 * s; P.add('box', tx, 0, z, [6 * s, 23 * s, 6 * s], N); P.add('pyr', tx, 23 * s, z, [7.4 * s, 12 * s, 7.4 * s], roof); for (let i = 0; i < 3; i++) P.add('box', tx, (4 + i * 6.5) * s, z + 3.05 * s, [1.5 * s, 2.8 * s, 0.2], lit, { glow: 0.55 }); }
       for (let i = 0; i < 8; i++) if (r.chance(0.7)) P.add('box', x + (i % 4 - 1.5) * 4.4 * s, (3 + (i >> 2) * 6) * s, z + 7.05 * s, [1.8 * s, 3 * s, 0.2], lit, { glow: 0.5 });
     }
-    sides(20, (s, u) => { // ghosts
-      const x = s * r.range(9, 24), y = r.range(2.5, 8), z = u * L + 12, w = r.range(1.6, 3), c = rgb(0.50, 0.70, 0.62), o = { bob: 1.1, glow: 0.18 }; P.add('dome', x, y, z, [w, w * 0.6, w], c, o);
-      for (let i = 0; i < 5; i++) P.add('cone', x + (i - 2) * w * 0.19, y + 0.1, z, [w * 0.3, w * (i % 2 ? 1 : 0.75), w * 0.6], c, { ...o, tilt: Math.PI });
-      for (const k of [-0.18, 0.18]) P.add('ball', x + k * w, y + w * 0.22, z + w * 0.42, [w * 0.16, w * 0.24, w * 0.14], rgb(0.01, 0.01, 0.02), { bob: 1.1 });
+    sides(20, (s, u) => { // ghosts: a round head, a hanging sheet with a wavy hem, two dark eyes
+      const x = s * r.range(9, 24), y = r.range(3.5, 8.5), z = u * L + 12, w = r.range(1.6, 2.8), c = rgb(0.50, 0.70, 0.62), o = { bob: 1.1, glow: 0.2, ph: x + z };
+      P.add('ball', x, y, z, [w, w, w], c, o);
+      P.add('rod', x, y - w * 0.85, z, [w * 0.98, w * 0.85, w * 0.98], c, o);
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; P.add('cone', x + Math.cos(a) * w * 0.3, y - w * 0.85, z + Math.sin(a) * w * 0.3, [w * 0.42, w * 0.38, w * 0.42], c, { ...o, tilt: Math.PI }); }
+      for (const k of [-0.2, 0.2]) P.add('ball', x + k * w, y + w * 0.08, z + w * 0.44, [w * 0.17, w * 0.26, w * 0.12], rgb(0.01, 0.01, 0.02), { bob: 1.1, ph: x + z });
+      P.add('ball', x, y - w * 0.22, z + w * 0.45, [w * 0.14, w * 0.18, w * 0.1], rgb(0.01, 0.01, 0.02), { bob: 1.1, ph: x + z });
     });
     for (const s of [-1, 1]) { for (let z = 0; z < L; z += 5) { P.add('rod', s * 6.9, 0, z, [0.1, 1.5, 0.1], N); P.add('cone', s * 6.9, 1.5, z, [0.24, 0.4, 0.24], N); } for (let z = 0; z < L; z += 40) P.add('box', s * 6.9, 1.1, z, [0.08, 0.08, 40], N); }
     P.build(g, L);

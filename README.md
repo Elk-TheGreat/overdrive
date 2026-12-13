@@ -36,7 +36,7 @@ Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 second
 
 ## Worlds and portals
 
-Every ten to twenty seconds the road splits into two portals. Steer left or right to choose: the rings show the sky of the world behind them, and the signs name it. The scenery and the music change as you cross. Crossing scores points, and a world you have not visited this run scores more.
+About every 45 seconds the road splits into two portals. Steer left or right to choose: the rings show the sky of the world behind them, and the signs name it. The scenery and the music change as you cross. Crossing scores points, and a world you have not visited this run scores more.
 
 | World | Music | World | Music |
 | --- | --- | --- | --- |
@@ -67,6 +67,7 @@ The 26 achievements unlock starting worlds, trails, impact effects, energy shape
 - **Sticky Keys**: tapping Shift five times normally opens a Windows dialog. The launcher turns off only that shortcut while the game runs and restores it on exit. If the launcher is force-closed, the shortcut returns at your next sign-in.
 - **Slow PC?** Adaptive resolution is on by default. You can also pick Low or Medium in Settings.
 - **Motion or light sensitivity**: turn down camera shake, screen flashes and motion blur in Settings.
+- **Retro look**: the CRT scanlines and chiptune sound effects are on by default; switch either off under RETRO in Settings.
 
 ## For developers
 
