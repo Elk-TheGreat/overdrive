@@ -28,7 +28,7 @@ export const ACHIEVEMENTS = [
   A('redline', 'REDLINE', 'Reach the maximum x8 multiplier', 8, (r) => r.maxMult),
   A('jumper', 'WORLD HOPPER', 'Visit 4 worlds in one run', 4, (r) => r.worlds, ['trail', 'prismatic']),
   A('voyager', 'VOYAGER', 'Visit 8 worlds in one run', 8, (r) => r.worlds, ['orb', 'star']),
-  A('campaign', 'CAMPAIGN', 'Finish all twelve levels', 12, (_, s) => LEVELS.filter((l, i) => DIFF_ORDER.some((k) => s.levels[i]?.[k]?.stars?.[0])).length),
+  A('campaign', 'CAMPAIGN', `Finish all ${LEVELS.length} levels`, LEVELS.length, (_, s) => LEVELS.filter((l, i) => DIFF_ORDER.some((k) => s.levels[i]?.[k]?.stars?.[0])).length),
   A('ace', 'ACE', 'Earn all three stars on a Hard level', 1, (_, s) => (Object.values(s.levels).some((l) => l.hard?.stars?.every(Boolean)) ? 1 : 0)),
   A('tourist', 'GRAND TOUR', 'Race in all twelve worlds', 12, (_, s) => s.envs.length, ['od', 'solar']),
 ];

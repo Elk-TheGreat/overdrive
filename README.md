@@ -46,12 +46,16 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 | Red Sands | Desert trap | Hexcore | Techno |
 | Frostline | Trance | Prism Void | Melodic phonk |
 | Sugar Rush | Chiptune | Blackline | Dark phonk |
+| Cloudreach | Eurobeat | Petal Pass | City pop |
+| Tranquility | Space disco | Rustworks | Breakbeat |
+
+**Events.** Between portals the road stages a set piece, announced a moment before it starts: **Orb Rush** (a river of orbs across the whole road), **Surge** (hazards at their densest, double score while it lasts) and **Boost Lane** (pads that kick you forward). Clear one cleanly for a bonus.
 
 Reach a themed world through a portal and you can start runs there from the Garage. Hexcore, Prism Void and Blackline unlock as starting points through achievements.
 
 ## Levels
 
-Twelve fixed courses, one in each world, each introducing or mixing hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
+Twenty-four fixed courses in two circuits: the first takes you through twelve worlds, the second through the four far worlds and then the old ones again, harder. Each one introduces or mixes hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
 
 ## Upgrades
 
@@ -75,7 +79,7 @@ The 26 achievements unlock starting worlds, trails, impact effects, energy shape
 src/core      config, random numbers, input, saves
 src/game      simulation, course generator, autopilot, progression (no graphics or sound code)
 src/render    worlds, portals, ship, hazards, particles, post-processing
-src/audio     synthesised samples, songs for twelve worlds, sound effects
+src/audio     synthesised samples, songs for sixteen worlds, sound effects
 src/ui        HUD, menus, styles
 tests         fairness, determinism and balance checks
 launcher      source of OVERDRIVE.exe

@@ -46,7 +46,7 @@ export class UI {
     this.screen = name; this.data = data; this.root.dataset.screen = name || '';
     this.root.innerHTML = name ? `<div class="screen s-${name}">${this[name](data)}</div>` : '';
     this.sel = null;
-    const first = this.root.querySelector('.nav.first') || this.root.querySelector('.nav'); if (first) this.select(first, true);
+    const first = this.root.querySelector('.nav.first') || this.root.querySelector('.nav'); if (first) { this.select(first, true); first.scrollIntoView({ block: 'nearest' }); }
   }
   refresh(keep) { const s = this.sel?.dataset, at = this.root.querySelector('.scroll')?.scrollTop; this.show(this.screen, this.data); this.root.firstChild?.classList.add('still'); const sc = this.root.querySelector('.scroll'); if (sc && at) sc.scrollTop = at; if (s && keep !== false) { const m = [...this.root.querySelectorAll('.nav')].find((n) => n.dataset.act === s.act && n.dataset.v === s.v && n.dataset.set === s.set); if (m) this.select(m, true); } }
   select(n, quiet) { if (this.sel) this.sel.classList.remove('sel'); this.sel = n; n.classList.add('sel'); if (!quiet) { this.api.audio.hover(); } }
@@ -137,8 +137,8 @@ export class UI {
     return `<div class="col xwide"><h1>LEVELS</h1>
       <div class="tabs">${DIFF_ORDER.map((k) => `<button class="nav tab ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}">${DIFFS[k].name}</button>`).join('')}<span class="startot">${prog.starCount()} / ${LEVELS.length * 9} <s>&#9733;</s></span></div>
       <p class="note">${DIFFS[dk].tag} Stars: finish, collect 70% of the energy, take no hits.</p>
-      <div class="levels">${L.map((l) => { const w = WORLDS[l.world], st = l.r?.stars || [0, 0, 0];
-        return `<button class="nav lvl ${l.open ? '' : 'locked'} ${l.i === focus ? 'first' : ''}" data-act="${l.open ? 'playLevel' : 'deny'}" data-v="${l.i}" style="--c:${w.tint}"><em>${l.i + 1}</em><b>${l.name}</b><span>${l.open ? `${w.name}  /  ${w.genre}` : 'Finish the previous level'}</span><i>${st.map((s) => `<s class="${s ? 'on' : ''}">&#9733;</s>`).join('')}</i><u>${l.r?.score ? fmt(l.r.score) : `${fmt(l.len)} m`}</u></button>`; }).join('')}</div>
+      <div class="scroll lvscroll">${[0, 12].map((c0) => `<h2 class="circ">CIRCUIT ${c0 ? 'II' : 'I'}</h2><div class="levels">${L.slice(c0, c0 + 12).map((l) => { const w = WORLDS[l.world], st = l.r?.stars || [0, 0, 0];
+        return `<button class="nav lvl ${l.open ? '' : 'locked'} ${l.i === focus ? 'first' : ''}" data-act="${l.open ? 'playLevel' : 'deny'}" data-v="${l.i}" style="--c:${w.tint}"><em>${l.i + 1}</em><b>${l.name}</b><span>${l.open ? `${w.name}  /  ${w.genre}` : 'Finish the previous level'}</span><i>${st.map((s) => `<s class="${s ? 'on' : ''}">&#9733;</s>`).join('')}</i><u>${l.r?.score ? fmt(l.r.score) : `${fmt(l.len)} m`}</u></button>`; }).join('')}</div>`).join('')}</div>
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
   }
   upgrades() {

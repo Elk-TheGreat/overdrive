@@ -1,4 +1,4 @@
-// The eight painted worlds. Colours are linear RGB and deliberately sit below the hazards in brightness;
+// The twelve painted worlds. Colours are linear RGB and deliberately sit below the hazards in brightness;
 // the track itself stays dark and neutral everywhere, so magenta, cyan and violet always read the same.
 import { RNG } from '../core/rng.js';
 import { Props } from './props.js';
@@ -14,6 +14,10 @@ export const PAINTED = {
   candy: { sky: 8, a: '#5ff5ff', b: '#8dffb0', c: '#ffe27a', fog: [0.17, 0.35, 0.36], sun: [[-0.3, 0.8, 0.5], [0.62, 0.60, 0.55], [0.26, 0.26, 0.34]], air: { color: [1, 0.95, 0.7], size: 0.12, fall: 0.8, drift: 1.2, alpha: 0.5 } },
   haunt: { sky: 9, a: '#8dffcf', b: '#8ae05a', c: '#ffae4a', fog: [0.034, 0.072, 0.052], sun: [[0.35, 0.7, -0.6], [0.26, 0.36, 0.26], [0.05, 0.075, 0.10]], air: { color: [0.75, 1, 0.45], size: 0.1, fall: -0.3, drift: 1, alpha: 0.7 } },
   caldera: { sky: 10, a: '#ffc48a', b: '#ff7a2a', c: '#ffb04a', fog: [0.155, 0.036, 0.014], sun: [[0, 0.25, -1], [0.75, 0.25, 0.10], [0.11, 0.07, 0.08]], air: { color: [1, 0.45, 0.1], size: 0.1, fall: -3.2, drift: 1.6, alpha: 0.9 } },
+  cloud: { sky: 12, a: '#5fe8ff', b: '#7fb8ff', c: '#ffd88a', fog: [0.085, 0.15, 0.30], sun: [[0.35, 0.75, -0.5], [0.80, 0.74, 0.62], [0.22, 0.27, 0.40]], air: { color: [1, 1, 1], size: 0.22, fall: 0.3, drift: 3.2, alpha: 0.22 } },
+  lunar: { sky: 13, a: '#8fe9ff', b: '#a6b4ff', c: '#ffd27a', fog: [0.016, 0.018, 0.03], sun: [[-0.6, 0.45, -0.4], [0.95, 0.95, 0.9], [0.07, 0.08, 0.12]], air: { color: [0.8, 0.85, 1], size: 0.06, fall: -0.15, drift: 0.4, alpha: 0.3 } },
+  sakura: { sky: 14, a: '#7ff0ff', b: '#ff8fc0', c: '#ffc27a', fog: [0.36, 0.17, 0.20], sun: [[0.1, 0.3, -0.95], [0.95, 0.62, 0.55], [0.22, 0.16, 0.24]], air: { color: [1, 0.62, 0.78], size: 0.14, fall: 1.1, drift: 2.4, alpha: 0.8 } },
+  rust: { sky: 15, a: '#6fe6ff', b: '#ff9a3c', c: '#ffcf6a', fog: [0.17, 0.085, 0.04], sun: [[0.3, 0.5, -0.8], [0.80, 0.46, 0.22], [0.12, 0.09, 0.08]], air: { color: [1, 0.55, 0.2], size: 0.08, fall: -1.2, drift: 1.4, alpha: 0.75 } },
   canopy: { sky: 11, a: '#7dffd8', b: '#b6e04a', c: '#ffe08a', fog: [0.13, 0.19, 0.065], sun: [[0.3, 0.8, -0.45], [0.60, 0.56, 0.28], [0.10, 0.16, 0.10]], air: { color: [0.9, 1, 0.5], size: 0.09, fall: -0.2, drift: 0.8, alpha: 0.65 } },
 };
 
@@ -206,5 +210,96 @@ export const BUILD_PAINTED = {
       for (let i = 0; i < 9; i++) { const l = 2 + (i % 3) * 0.6; P.add('rod', (i - 4) * 2.6, 11 - l, z + 1.6, [0.12, l, 0.12], rgb(0.05, 0.14, 0.035)); }
     }
     dino(P, -27, 240, 1.15, -1); dino(P, 31, 440, 1.35, 1); dino(P, 25, 70, 0.75, 1); P.build(g, L);
+  },
+  cloud(g) {
+    const r = new RNG(139), L = 640, P = new Props(), white = rgb(0.13, 0.15, 0.21), grass = rgb(0.16, 0.42, 0.14), rock = rgb(0.30, 0.24, 0.22);
+    sides(70, (s, u) => { const w = r.range(4, 12); P.add('ball', s * r.range(9, 40), r.range(-2.5, 0.5), u * L + r.range(-4, 4), [w * 1.6, w * 0.5, w], vary(r, white, 0.08)); }); // cloud tops by the road
+    sides(18, (s, u, i) => { // floating islands
+      const x = s * r.range(26, 70), y = r.range(10, 30), z = u * L, w = r.range(8, 18), o = { bob: 1.4, ph: x + z };
+      P.add('cone', x, y - w * 1.3, z, [w, w * 1.3, w], vary(r, rock), { ...o, tilt: Math.PI }); P.add('dome', x, y - 0.2, z, [w * 1.04, w * 0.12, w * 1.04], grass, o);
+      for (let k = 0; k < 3; k++) { const a = r.next() * 6, d = r.range(0, w * 0.3); P.add('cyl', x + Math.cos(a) * d, y, z + Math.sin(a) * d, [0.5, w * 0.35, 0.5], rgb(0.2, 0.12, 0.07), o); P.add('ball', x + Math.cos(a) * d, y + w * 0.4, z + Math.sin(a) * d, [w * 0.3, w * 0.24, w * 0.3], vary(r, rgb(0.12, 0.36, 0.10), 0.2), o); }
+      if (i % 3 === 0) { P.add('box', x, y, z, [w * 0.3, w * 0.25, w * 0.3], rgb(0.75, 0.70, 0.62), o); P.add('pyr', x, y + w * 0.25, z, [w * 0.42, w * 0.2, w * 0.42], rgb(0.55, 0.16, 0.10), o); }
+    });
+    sides(14, (s, u) => { // hot-air balloons
+      const x = s * r.range(16, 44), y = r.range(12, 26), z = u * L + 20, w = r.range(4, 6), c = r.pick([rgb(0.8, 0.2, 0.12), rgb(0.95, 0.6, 0.1), rgb(0.15, 0.45, 0.8), rgb(0.6, 0.2, 0.6)]), o = { bob: 1.6, ph: x * 3 + z };
+      P.add('ball', x, y, z, [w, w * 1.15, w], c, { ...o, stripe: 6 }); P.add('cone', x, y - w * 0.95, z, [w * 0.5, w * 0.4, w * 0.5], c, { ...o, tilt: Math.PI });
+      P.add('box', x, y - w * 1.45, z, [1, 0.9, 1], rgb(0.35, 0.22, 0.12), o);
+    });
+    for (let i = 0; i < 9; i++) { const w = r.range(40, 90); P.add('ball', (i % 2 ? 1 : -1) * r.range(90, 160), r.range(-8, 4), i * 72, [w * 1.4, w * 0.4, w], rgb(0.17, 0.20, 0.27)); } // far cloud banks
+    for (const z of [60, 380]) { // sky gates: rings standing on the clouds
+      P.add('ring', 0, 12, z, [34, 34, 18], rgb(0.85, 0.75, 0.45), { glow: 0.15 }); P.add('ring', 0, 12, z, [30, 30, 10], rgb(0.3, 0.7, 0.95), { glow: 0.35 });
+    }
+    sides(30, (s, u) => { P.add('rod', s * 7.8, -1, u * L, [0.18, 2.8, 0.18], rgb(0.85, 0.82, 0.75)); P.add('ball', s * 7.8, 1.9, u * L, [0.6, 0.6, 0.6], rgb(1, 0.85, 0.5), { glow: 0.8, bob: 0.2 }); });
+    P.build(g, L);
+  },
+  lunar(g) {
+    const r = new RNG(149), L = 640, P = new Props(), dust = rgb(0.18, 0.18, 0.20), dark = rgb(0.07, 0.07, 0.085), lit = rgb(0.5, 0.85, 1);
+    sides(60, (s, u) => { const x = s * r.range(10, 60), z = u * L, w = r.range(4, 16); P.add('dome', x, -0.1, z, [w, w * 0.07, w], vary(r, dust, 0.1)); P.add('dome', x, -0.05, z, [w * 0.78, w * 0.072, w * 0.78], dark); }); // craters: a raised rim round a dark floor
+    sides(60, (s, u) => { const w = r.range(0.8, 3); P.add('gem', s * r.range(8, 30), w * 0.25, u * L + 3, [w, w * 0.8, w], vary(r, dust, 0.25), { yaw: r.next() * 6, tilt: r.next() }); });
+    for (let i = 0; i < 6; i++) { // base modules: glass domes joined by tubes, windows lit
+      const s = i % 2 ? 1 : -1, x = s * r.range(20, 34), z = i * 106 + 30, w = r.range(8, 13);
+      P.add('dome', x, 0, z, [w, w * 0.45, w], rgb(0.55, 0.58, 0.62)); P.add('dome', x, 0, z, [w * 0.7, w * 0.62, w * 0.7], rgb(0.25, 0.45, 0.6), { glow: 0.35 });
+      P.add('rod', x - s * w * 0.5, 1, z, [1.4, 1.4, 14], rgb(0.6, 0.6, 0.64), { tilt: Math.PI / 2 });
+      for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.28; P.add('box', x + Math.cos(a) * w * 0.5, 1, z + Math.sin(a) * w * 0.5, [1.2, 0.6, 1.2], lit, { glow: 0.9 }); }
+      P.add('rod', x + s * 6, 0, z + 8, [0.25, 9, 0.25], rgb(0.6, 0.6, 0.62)); P.add('dome', x + s * 6, 9, z + 8, [3.5, 0.8, 3.5], rgb(0.8, 0.8, 0.82), { tilt: 0.6, spin: 0.4 });
+    }
+    for (const [x, z] of [[-48, 200], [54, 520]]) { // rockets on their pads
+      P.add('box', x, 0, z, [14, 1, 14], rgb(0.22, 0.22, 0.24)); P.add('rod', x, 1, z, [3.4, 26, 3.4], rgb(0.82, 0.82, 0.85)); P.add('cone', x, 27, z, [3.4, 7, 3.4], rgb(0.8, 0.22, 0.12));
+      for (let k = 0; k < 4; k++) P.add('pyr', x + Math.cos(k * 1.57) * 2.2, 1, z + Math.sin(k * 1.57) * 2.2, [1.4, 6, 0.3], rgb(0.8, 0.22, 0.12), { yaw: k * 1.57 });
+      for (let k = 0; k < 5; k++) P.add('box', x + 4, k * 5.5 + 1, z, [0.4, 0.5, 0.4], rgb(1, 0.2, 0.15), { glow: 1 });
+      P.add('box', x + 4, 0, z, [1.2, 28, 1.2], rgb(0.35, 0.35, 0.38));
+    }
+    sides(40, (s, u, i) => { P.add('rod', s * 7.6, 0, u * L, [0.14, 1.6, 0.14], rgb(0.5, 0.5, 0.55)); P.add('box', s * 7.6, 1.6, u * L, [0.4, 0.4, 0.4], i % 4 ? lit : rgb(1, 0.3, 0.2), { glow: 1 }); });
+    for (let i = 0; i < 6; i++) { const w = r.range(60, 120); P.add('dome', (i % 2 ? 1 : -1) * r.range(110, 170), -2, i * 110, [w, w * r.range(0.25, 0.45), w * 1.3], rgb(0.17, 0.17, 0.19)); }
+    sides(6, (s, u) => { // rovers ambling about
+      const x = s * r.range(14, 30), z = u * L + 50; P.add('box', x, 0.8, z, [2.6, 1, 3.6], rgb(0.75, 0.74, 0.7)); P.add('dome', x, 1.8, z + 0.6, [1.6, 0.6, 1.4], rgb(0.3, 0.55, 0.7), { glow: 0.3 });
+      for (const a of [-1, 1]) for (const b of [-1, 1]) P.add('ring', x + a * 1.5, 0.55, z + b * 1.3, [1.1, 1.1, 0.8], rgb(0.15, 0.15, 0.16), { yaw: Math.PI / 2 });
+    });
+    P.build(g, L);
+  },
+  sakura(g) {
+    const r = new RNG(151), L = 640, P = new Props(), red = rgb(0.62, 0.08, 0.05), bark = rgb(0.16, 0.08, 0.07), pinks = [rgb(0.95, 0.52, 0.66), rgb(0.85, 0.40, 0.58), rgb(0.98, 0.70, 0.78)];
+    const tree = (x, z, h) => { const lean = r.range(-0.2, 0.2); P.add('cyl', x, 0, z, [h * 0.09, h * 0.75, h * 0.09], bark, { tilt: lean });
+      for (let i = 0; i < 6; i++) P.add('ball', x - Math.sin(lean) * h * 0.7 + r.range(-0.35, 0.35) * h, h * r.range(0.65, 0.95), z + r.range(-0.3, 0.3) * h, [h * r.range(0.3, 0.5), h * r.range(0.22, 0.32), h * r.range(0.3, 0.5)], vary(r, r.pick(pinks), 0.1), { sway: 0.15 }); };
+    sides(64, (s, u) => tree(s * r.range(10, 40), u * L + r.range(-3, 3), r.range(6, 11)));
+    sides(70, (s, u) => { const x = s * r.range(8.6, 30), z = u * L; for (let i = 0; i < 4; i++) P.add('rod', x + i * 0.45, 0, z + (i % 2) * 0.4, [0.22, r.range(5, 11), 0.22], vary(r, rgb(0.16, 0.36, 0.10)), { sway: 0.4 }); });
+    for (const z of [20, 180, 340, 500]) { // torii gates over the road
+      for (const s of [-1, 1]) { P.add('cyl', s * 9.5, 0, z, [1.1, 11, 1.1], red); P.add('box', s * 9.5, 0, z, [1.6, 0.8, 1.6], rgb(0.1, 0.08, 0.08)); }
+      P.add('box', 0, 8, z, [21, 0.8, 0.8], red); P.add('box', 0, 10.6, z, [25, 1, 1.4], rgb(0.08, 0.06, 0.06)); P.add('box', 0, 10, z, [23, 0.7, 1.1], red);
+      P.add('box', 0, 8.8, z + 0.5, [2.4, 1.6, 0.2], rgb(0.9, 0.75, 0.3), { glow: 0.3 });
+    }
+    for (const [x, z, k] of [[-46, 110, 1], [52, 300, 1.2], [-58, 470, 1.4], [44, 610, 1]]) { // pagodas
+      for (let i = 0; i < 5; i++) { const w = (12 - i * 1.6) * k, y = i * 5.6 * k; P.add('box', x, y, z, [w * 0.7, 4 * k, w * 0.7], rgb(0.55, 0.42, 0.32)); P.add('pyr', x, y + 3.6 * k, z, [w * 1.25, 2.2 * k, w * 1.25], rgb(0.12, 0.10, 0.12));
+        P.add('box', x, y + 1.2 * k, z + w * 0.36, [w * 0.4, 1.4 * k, 0.2], rgb(1, 0.7, 0.35), { glow: 0.55 }); }
+      P.add('rod', x, 28 * k, z, [0.3, 6 * k, 0.3], rgb(0.7, 0.55, 0.2));
+    }
+    sides(36, (s, u) => { const x = s * 8, z = u * L + 9; P.add('box', x, 0, z, [0.9, 0.6, 0.9], rgb(0.4, 0.4, 0.42)); P.add('rod', x, 0.6, z, [0.4, 1, 0.4], rgb(0.4, 0.4, 0.42)); P.add('box', x, 1.6, z, [0.8, 0.7, 0.8], rgb(1, 0.66, 0.3), { glow: 0.9 }); P.add('pyr', x, 2.3, z, [1.3, 0.6, 1.3], rgb(0.35, 0.35, 0.38)); });
+    sides(16, (s, u) => { const x = s * r.range(14, 30), y = r.range(5, 9), z = u * L + 30; P.add('rod', x, y, z, [0.02, 3, 0.02], rgb(0.1, 0.1, 0.1)); P.add('ball', x, y - 0.6, z, [1.1, 1.5, 1.1], rgb(1, 0.42, 0.2), { glow: 0.8, bob: 0.3 }); }); // paper lanterns
+    for (let i = 0; i < 5; i++) { const w = r.range(70, 110); P.add('cone', (i % 2 ? 1 : -1) * r.range(100, 160), -2, i * 128, [w, w * 0.45, w], rgb(0.30, 0.16, 0.24)); }
+    P.build(g, L);
+  },
+  rust(g) {
+    const r = new RNG(157), L = 640, P = new Props(), iron = rgb(0.16, 0.10, 0.08), steel = rgb(0.22, 0.20, 0.21), hot = rgb(1, 0.42, 0.08), warn = rgb(0.85, 0.6, 0.05);
+    for (let i = 0; i < 10; i++) { // smokestacks
+      const s = i % 2 ? 1 : -1, x = s * r.range(30, 70), z = i * 64 + 10, h = r.range(30, 55);
+      P.add('cyl', x, 0, z, [5, h, 5], vary(r, iron)); P.add('cyl', x, h, z, [4.4, 0.8, 4.4], hot, { glow: 0.8 });
+      for (let k = 1; k < 4; k++) P.add('rod', x, h * k / 4, z, [5.4, 0.6, 5.4], warn); P.add('box', x, h + 0.5, z, [0.5, 0.5, 0.5], rgb(1, 0.15, 0.1), { glow: 1 });
+    }
+    sides(36, (s, u) => { // container stacks
+      const x = s * r.range(12, 30), z = u * L, n = r.int(1, 3); for (let k = 0; k < n; k++) P.add('box', x + r.range(-0.4, 0.4), k * 2.6, z, [2.4, 2.6, 6], r.pick([rgb(0.45, 0.10, 0.06), rgb(0.08, 0.20, 0.35), rgb(0.50, 0.32, 0.06), rgb(0.12, 0.28, 0.14)]), { stripe: 3 });
+    });
+    sides(60, (s, u) => { const w = r.range(1, 3.5); P.add(r.pick(['gem', 'box', 'cyl']), s * r.range(8.5, 22), 0, u * L + 4, [w, w * 0.8, w * 1.3], vary(r, r.pick([iron, steel]), 0.3), { yaw: r.next() * 6, tilt: r.range(-0.5, 0.5) }); }); // scrap
+    for (const [x, z] of [[-26, 90], [30, 300], [-30, 500]]) { // cranes reaching over the road
+      const s = Math.sign(x); P.add('box', x, 0, z, [3, 34, 3], warn, { stripe: 2 }); P.add('box', x - s * 12, 34, z, [36, 2.4, 2.4], warn); P.add('box', x + s * 6, 32, z, [6, 4, 4], steel);
+      P.add('rod', x - s * 22, 18, z, [0.15, 16, 0.15], rgb(0.1, 0.1, 0.1)); P.add('box', x - s * 22, 15, z, [3.5, 3, 3.5], rgb(0.3, 0.3, 0.32), { bob: 0.6 });
+    }
+    for (const z of [40, 250, 460]) { // pipe gantries over the road
+      for (const s of [-1, 1]) P.add('box', s * 10, 0, z, [1.4, 9, 1.4], steel);
+      P.add('rod', 0, 9.6, z, [1.6, 22, 1.6], iron, { tilt: Math.PI / 2 }); P.add('rod', 0, 8.4, z + 2, [1, 22, 1], rgb(0.3, 0.32, 0.2), { tilt: Math.PI / 2 });
+      for (const k of [-6, 0, 6]) P.add('box', k, 8.8, z - 1, [0.5, 0.5, 0.5], hot, { glow: 1 });
+    }
+    sides(10, (s, u) => { const x = s * r.range(24, 40), z = u * L + 32; P.add('box', x, 0, z, [12, 7, 10], iron); P.add('box', x - s * 6.05, 0.5, z, [0.2, 5, 6], hot, { glow: 0.9 }); }); // furnaces, doors glowing
+    sides(40, (s, u, i) => { P.add('rod', s * 7.4, 0, u * L, [0.3, 1.4, 0.3], i % 2 ? warn : rgb(0.1, 0.1, 0.1)); });
+    P.build(g, L);
   },
 };

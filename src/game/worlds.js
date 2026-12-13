@@ -1,5 +1,5 @@
 import { MODES, baseSpeed } from '../core/config.js';
-// The twelve worlds and the portals between them. Pure data and logic: no graphics, no sound.
+// The sixteen worlds and the portals between them. Pure data and logic: no graphics, no sound.
 import { RNG } from '../core/rng.js';
 
 const W = (id, name, desc, genre, tint) => ({ id, name, desc, genre, tint });
@@ -13,6 +13,10 @@ export const WORLDS = Object.fromEntries([
   W('haunt', 'GRAVE SHIFT', 'Something is awake in the manor', 'ELECTRO SWING', '#9be36a'),
   W('caldera', 'CALDERA', 'Straight through the volcano', 'METAL', '#ff7a2a'),
   W('canopy', 'LOST CANOPY', 'Temples, giants and green light', 'TRIBAL HOUSE', '#b6e04a'),
+  W('cloud', 'CLOUDREACH', 'Islands adrift above the clouds', 'EUROBEAT', '#7fd8ff'),
+  W('lunar', 'TRANQUILITY', 'A moon base under a full Earth', 'SPACE DISCO', '#c9d4ff'),
+  W('sakura', 'PETAL PASS', 'Shrines and blossom at dusk', 'CITY POP', '#ff9ec8'),
+  W('rust', 'RUSTWORKS', 'Furnaces, cranes and scrap', 'BREAKBEAT', '#ff9a3c'),
   W('hexcore', 'HEXCORE', 'Inside the reactor shaft', 'TECHNO', '#7d6bff'),
   W('prism', 'PRISM VOID', 'Crystal shards, endless aurora', 'MELODIC PHONK', '#b98cff'),
   W('blackline', 'BLACKLINE', 'White light. Nothing else', 'DARK PHONK', '#e6edff'),
@@ -24,6 +28,8 @@ export const PORTAL = { secs: 45, before: 60, after: 0.75 }; // after: seconds o
 const AT = [];
 { let s = 0, t = 0; for (let n = 1; n <= 300; n++) { while (t < n * PORTAL.secs) { s += baseSpeed(MODES.classic, s) * 0.05; t += 0.05; } AT.push(Math.round(s)); } }
 export const portalAt = (n) => AT[Math.min(n, AT.length) - 1];
+// Mid-run events (orb rush, surge, boost lane) a third and two thirds of the way between portals.
+export const eventAt = (k) => { const n = k >> 1, a = n ? portalAt(n) : 0, b = portalAt(n + 1); return a + (b - a) * (k % 2 ? 0.68 : 0.34); };
 // Moves a planned hazard row (s .. s + len) past a portal if it would crowd it.
 export function clearOfPortals(s, len, v) {
   const after = Math.max(45, v * PORTAL.after);

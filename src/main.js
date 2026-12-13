@@ -17,6 +17,7 @@ const $ = (id) => document.getElementById(id);
 const ATTRACT = { ...MODES.zen, id: 'attract', v0: 70, vMax: 70, gapScale: 1.2 };
 const MENUS = ['menu', 'garage', 'stats', 'settings', 'bye', 'levels', 'upgrades'];
 
+const EVENT_NAMES = { rush: ['ORB RUSH', 'Grab every orb'], surge: ['SURGE', 'Double score. Stay clean'], boost: ['BOOST LANE', 'Hit every pad'] };
 class Game {
   constructor() {
     this.save = new Save(); this.prog = new Progression(this.save); this.audio = new Audio(); this.input = new Input();
@@ -146,13 +147,16 @@ class Game {
         case 'overdrive': a.overdrive(); break; case 'odend': a.odend(); break; case 'ready': a.ready_(); break; case 'smash': a.smash(e.n, pan); break;
         case 'warn': a.warn(e.o.type === 'mover' || e.o.type === 'crusher' ? 'mover' : e.o.type === 'popup' || e.o.type === 'drop' ? 'popup' : 'shift', Math.max(-0.9, Math.min(0.9, e.x / 5))); break;
         case 'jump': a.jump(); break; case 'land': a.land(); break; case 'slide': a.slide(); break; case 'lane': a.lane(e.dir); break; case 'scrape': a.scrape(e.side * -0.7); break;
-        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'portal': a.portal(); a.music.travel(e.world); break;
+        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'portal': a.portal(); a.music.travel(e.world); break;
       }
       switch (e.type) {
         case 'orb': if (e.prism) h.pop('PRISM', `+${fmt(e.pts)}`, sx, sy, 'prism'); break;
         case 'near': h.pop(e.streak > 1 ? `NEAR MISS x${e.streak}` : 'NEAR MISS', `+${fmt(e.pts)}`, sx + e.side * innerWidth * 0.06, sy, 'near'); break;
         case 'mult': if (e.up) h.bump('mult'); break;
-        case 'perfect': h.pop('PERFECT', `+${fmt(e.pts)}`, innerWidth / 2, innerHeight * 0.3, 'perfect'); break;
+        case 'perfect': h.pop('PERFECT', `+${fmt(e.pts)}`, innerWidth / 2, innerHeight * (h.bannerOn() ? 0.44 : 0.3), 'perfect'); break;
+        case 'event': h.banner(EVENT_NAMES[e.name][0], EVENT_NAMES[e.name][1], 'event', '#ffd45c'); break;
+        case 'eventEnd': h.banner(e.ok ? `${EVENT_NAMES[e.name][0]} CLEAR` : `${EVENT_NAMES[e.name][0]} OVER`, e.ok ? `+${fmt(e.pts)}  ${e.got} of ${e.of}` : `${e.got} of ${e.of}`, e.ok ? 'event' : '', e.ok ? '#ffd45c' : ''); break;
+        case 'pad': h.bump('mult'); break;
         case 'overdrive': h.banner('OVERDRIVE', '', 'od'); break;
         case 'odend': if (e.smashed > 3) h.banner(`${e.smashed} SMASHED`, 'OVERDRIVE complete', 'good'); break;
         case 'smash': if (e.pts) { h.pop(`SMASH ${e.n}`, `+${fmt(e.pts)}`, sx + (Math.random() - 0.5) * 160, sy - 20, 'smash small'); } break;
@@ -165,7 +169,7 @@ class Game {
       }
       switch (e.type) { // controller vibration
         case 'hit': this.input.rumble(0.7, 220); break; case 'death': this.input.rumble(1, 450); break; case 'overdrive': this.input.rumble(0.45, 350); break;
-        case 'near': this.input.rumble(0.18, 70); break; case 'portal': case 'finish': this.input.rumble(0.4, 220); break; case 'scrape': this.input.rumble(0.14, 60); break;
+        case 'near': this.input.rumble(0.18, 70); break; case 'pad': this.input.rumble(0.3, 90); break; case 'portal': case 'finish': this.input.rumble(0.4, 220); break; case 'scrape': this.input.rumble(0.14, 60); break;
       }
     }
     sim.events.length = 0;

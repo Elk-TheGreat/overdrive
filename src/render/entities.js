@@ -108,6 +108,9 @@ export class Entities {
         void main(){ vP = position.xz*iSize.xz; vS = iSize.xz*.5; vK = vec2(iSize.w, iPos.w); gl_Position = place(vec3(iPos.x,.03,iPos.z) + position*vec3(iSize.x,1.,iSize.z)); }`,
       fs: HAZ + /* glsl */ `varying vec2 vP, vS; varying vec2 vK;
         void main(){ vec3 c = vK.x < .5 ? HOT : (vK.x < 1.5 ? JUMPC : (vK.x < 2.5 ? SLIDEC : HOT)); float a;
+          if(vK.x > 5.5){ vec2 q = vP/vS; float ch = step(.5, fract(-vP.y*.5 - abs(vP.x)*.55 + uTime*3.)), e = max(abs(q.x), abs(q.y));
+            c = mix(vec3(1.,.78,.15), vec3(.4,1.,.5), .5+.5*sin(uTime*6.)); a = (ch*.9 + smoothstep(.8,.98,e)*1.6)*step(e,1.)*vK.y;
+            gl_FragColor = vec4(c*a*exp(-vDepth*vDepth/62500.), 1.); return; }
           if(vK.x < 3.){ vec2 q = vP/vS; a = pow(max(0.,1.-dot(q,q)),2.)*.65; }
           else { vec2 e = vS - abs(vP); float ed = min(e.x,e.y); float st = mix(.5, step(.5,fract((vP.x+vP.y*.35)*.8 - uTime*1.2)), near(30., 90.));
             a = (smoothstep(.12,.04,ed)*1.6 + st*.45*smoothstep(0.,.1,ed))*(.85+.15*sin(uTime*7.))*vK.y; }
@@ -171,6 +174,7 @@ export class Entities {
       // Telegraph where a moving hazard will actually be.
       if (o.type === 'mover' || o.type === 'popup' || o.type === 'crusher' || o.type === 'drop') { const len = Math.min(9, sim.speed * 0.14); put(mark, o.x, 0, z - o.len / 2, Math.min(1, Math.max(0, (o.settle1 * 1.5 - ds) / (o.settle1 * 0.4))), 2.0, 1, len, 5); }
     }
+    for (const b of sim.gen.pads) { const ds = b.s - sim.dist; if (ds > 300) break; if (ds > -4) put(mark, b.x, 0, -ds + 1.6, b.got ? 0.25 : 1, 2.4, 1, 3.2, 6); }
     for (const o of sim.gen.orbs) {
       if (o.got) continue;
       const ds = o.s - sim.dist; if (ds > 300) break;

@@ -3,7 +3,7 @@
 // Output depends only on (mode, seed), never on the player, so daily courses match everywhere.
 import { LANES, LANE_W, laneX, PLAYER, baseSpeed, difficulty } from '../core/config.js';
 import { RNG } from '../core/rng.js';
-import { clearOfPortals } from './worlds.js';
+import { clearOfPortals, eventAt } from './worlds.js';
 
 export const NONE = 0, JUMP = 1, SLIDE = 2;
 const ACTION = { L: JUMP, J: JUMP, G: JUMP, H: SLIDE, K: SLIDE };
@@ -59,7 +59,8 @@ export class Generator {
   constructor(mode, seed) {
     this.mode = mode;
     this.rng = new RNG(seed);
-    this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = [];
+    this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = []; this.pads = [];
+    this.ev = 0; this.lastEvent = '';
     this.nextId = 1;
     this.prev = { s: 0, end: 20, lane: 2, action: NONE };
     this.lastPhrase = '';
@@ -81,8 +82,8 @@ export class Generator {
     this.row('BBB.B', 3, { orbs: true });
     this.end();
   }
-  begin(name) {
-    this.phrase = { id: this.nextId++, name, orbs: 0, got: 0, hit: false, end: Infinity };
+  begin(name, event = null) {
+    this.phrase = { id: this.nextId++, name, event, s: this.prev.end, orbs: 0, got: 0, pads: 0, padGot: 0, hit: false, end: Infinity };
     this.phrases.push(this.phrase);
   }
   end() {
@@ -91,6 +92,7 @@ export class Generator {
     this.reward(this.mode.zen ? 2.2 : 1.35 - 0.55 * this.d, this.clampLane(this.rng.int(0, LANES - 1), 2));
   }
   nextPhrase() {
+    if (this.prev.end + this.v >= eventAt(this.ev)) { this.ev++; this.event(); return; }
     const r = this.rng, d = this.d, at = this.prev.end + this.mode.diffOffset;
     const pool = PHRASES
       .filter(([n, min]) => n !== this.lastPhrase
@@ -127,7 +129,7 @@ export class Generator {
     return t;
   }
   gap(lane, action, scale = 1, len = 2) {
-    const base = (1.12 - 0.64 * this.d) * scale * (this.mode.gapScale || 1);
+    const base = (1.02 - 0.56 * this.d) * scale * (this.mode.gapScale || 1);
     const at = this.prev.end + Math.max(base, this.need(lane, action)) * this.v;
     return clearOfPortals(at, len, this.v) - this.prev.end;
   }
@@ -173,8 +175,8 @@ export class Generator {
     this.path.push(wp);
     return wp;
   }
-  trail(a, b) { // Orbs sit on the curve a clean run would actually fly.
-    const v = this.v, gap = b.s - a.end, step = Math.max(3.2, v * 0.072);
+  trail(a, b, dense = 1) { // Orbs sit on the curve a clean run would actually fly.
+    const v = this.v, gap = b.s - a.end, step = Math.max(3.2, v * 0.072) / dense;
     const xa = laneX(a.lane), xb = laneX(b.lane), span = Math.min(gap * 0.6, v * 0.42), arc = v * PLAYER.jumpTime * 0.5;
     const hop = (w, s) => {
       const u = (s - (w.s + w.end) / 2) / arc;
@@ -209,6 +211,38 @@ export class Generator {
     const wp = { s: start + len, end: start + len, lane, action: NONE };
     this.prev = wp;
     this.path.push(wp);
+  }
+
+  // ---- events: announced set pieces between portals ----------------------
+  event() {
+    const pool = (this.mode.zen ? ['rush', 'boost'] : ['rush', 'surge', 'boost']).filter((e) => e !== this.lastEvent);
+    const name = this.lastEvent = this.rng.pick(pool);
+    this.begin(name, name);
+    this[name]();
+    this.end();
+  }
+  hop(lane, scale, dense = 1, pad = false) { // a waypoint with no hazard: the path weaves, orbs (and pads) follow it
+    const s = this.prev.end + Math.max(this.need(lane, NONE) * this.v, (0.5 * scale) * this.v);
+    const wp = { s, end: s, lane, action: NONE };
+    this.trail(this.prev, wp, dense);
+    if (pad) { this.pads.push({ id: this.nextId++, s, x: laneX(lane), got: false, phrase: this.phrase }); this.phrase.pads++; }
+    this.prev = wp; this.path.push(wp);
+  }
+  rush() { // a river of orbs that sweeps across the whole road, with prisms on the turns
+    const n = 9 + Math.round(this.d * 4);
+    let dir = this.prev.lane < 2 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      if (this.prev.lane + dir < 0 || this.prev.lane + dir >= LANES) { dir = -dir; this.orb(this.prev.end + this.v * 0.2, laneX(this.prev.lane), 1.6, true); }
+      this.hop(this.prev.lane + dir, 0.62, 2);
+    }
+  }
+  boost() { // glowing pads on a weaving line: each one is a burst of speed
+    const n = 7 + Math.round(this.d * 3);
+    for (let i = 0; i < n; i++) this.hop(this.step(1, 1), 0.72, 1, true);
+  }
+  surge() { // hazards at their densest, worth double while it lasts
+    const k = 2 + Math.round(this.d * 2), pool = (this.mode.phrases || ['needle', 'mixed', 'scatter']).filter((p) => !['corridor', 'squeeze', 'gauntlet', 'slalom'].includes(p));
+    for (let i = 0; i < 3; i++) this[this.rng.pick(pool)](k);
   }
 
   // ---- phrase library ----------------------------------------------------
@@ -335,6 +369,7 @@ export class Generator {
     const shift = (a, done) => { let i = 0; while (i < a.length && done(a[i])) i++; if (i) a.splice(0, i); };
     if (this.obstacles.length && this.obstacles[0].s < s) this.obstacles = this.obstacles.filter((o) => o.s + o.len > s);
     if (this.orbs.length && (this.orbs[0].s < s || this.orbs[0].got)) this.orbs = this.orbs.filter((o) => o.s > s && !o.got);
+    shift(this.pads, (p) => p.s < s);
     shift(this.rows, (r) => r.passed);
     shift(this.path, (w) => w.end < s);
     shift(this.phrases, (p) => p.done);

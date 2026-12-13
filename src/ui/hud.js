@@ -60,7 +60,9 @@ export class Hud {
     if (this.c.gate !== id) { this.c.gate = id; if (worlds) worlds.forEach((w, i) => { g.children[i].style.setProperty('--c', w.tint); g.children[i].innerHTML = `<b>${w.name}</b><span>${w.genre}</span>`; }); g.classList.toggle('show', !!worlds); }
     if (worlds && this.c.gside !== side) { this.c.gside = side; g.children[0].classList.toggle('on', side === 0); g.children[1].classList.toggle('on', side === 1); }
   }
+  bannerOn() { return performance.now() < this.bannerT; }
   banner(text, sub, kind = '', tint = '') {
+    this.bannerT = performance.now() + 1050;
     const b = this.e.banner; b.style.setProperty('--c', tint || '#fff'); b.className = 'h-banner'; void b.offsetWidth; b.innerHTML = `<b>${text}</b>${sub ? `<span>${sub}</span>` : ''}`; b.className = `h-banner show ${kind}`;
   }
   toast(title, sub) {

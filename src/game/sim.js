@@ -33,7 +33,7 @@ export class Sim {
   }
   emit(type, data = {}) { data.type = type; this.events.push(data); }
   get invincible() { return this.od > 0 || this.grace > 0; }
-  get multTotal() { return this.mult * (this.od > 0 ? 2 : 1); }
+  get multTotal() { return this.mult * (this.od > 0 ? 2 : 1) * (this.surge ? 2 : 1); }
 
   // ---- input -------------------------------------------------------------
   move(dir) {
@@ -195,10 +195,24 @@ export class Sim {
       if (!r.near) this.stats.nearStreak = 0;
       this.addCombo(1, false); this.addEnergy(ENERGY.dodge); this.emit('dodge');
     }
+    this.surge = false;
+    for (const ph of this.gen.phrases) { // announce events ahead of time; a surge doubles the score inside it
+      if (ph.s - this.speed * 1.9 > this.dist) break;
+      if (!ph.event) continue;
+      if (!ph.told) { ph.told = true; this.emit('event', { name: ph.event }); }
+      if (ph.event === 'surge' && this.dist >= ph.s && this.dist < ph.end) this.surge = true;
+    }
     for (const ph of this.gen.phrases) {
       if (ph.end > this.dist) break;
       if (ph.done) continue;
       ph.done = true;
+      if (ph.event) {
+        const ok = ph.event === 'rush' ? ph.got >= ph.orbs * 0.85 : ph.event === 'boost' ? ph.padGot >= ph.pads - 1 : !ph.hit;
+        if (ok) this.stats.events = (this.stats.events || 0) + 1;
+        this.emit('eventEnd', { name: ph.event, ok, pts: ok ? this.addScore(SCORE.event) : 0, got: ph.event === 'boost' ? ph.padGot : ph.got, of: ph.event === 'boost' ? ph.pads : ph.orbs });
+        if (ok) { this.addEnergy(ENERGY.perfect); this.addCombo(5, true); }
+        continue;
+      }
       if (!ph.hit && ph.orbs >= 6 && ph.got >= ph.orbs * 0.85) {
         this.stats.perfect++;
         const pts = this.addScore(SCORE.perfect);
@@ -219,6 +233,16 @@ export class Sim {
       }
       const m = this.magnet;
       if (Math.abs(ds) < 1.3 * m && Math.abs(o.px - p.x) < (o.prism ? 1.3 : 1.15) * m && Math.abs(o.py - cy) < 1.25 * m) this.take(o, hot);
+    }
+    for (const b of this.gen.pads) { // boost pads: drive over one for a kick of speed
+      const ds = b.s - this.dist;
+      if (ds > 3) break;
+      if (b.got || ds < -2) continue;
+      if (Math.abs(ds) < 1.6 && Math.abs(b.x - p.x) < 1.35 && p.y < 1.6) {
+        b.got = true; if (b.phrase) b.phrase.padGot++;
+        this.boost = Math.min(0.42, this.boost + 0.2); this.addEnergy(ENERGY.prism * 0.4); this.addCombo(2, true);
+        this.emit('pad', { pts: this.addScore(SCORE.pad), x: b.x });
+      }
     }
   }
   take(o, hot) {
