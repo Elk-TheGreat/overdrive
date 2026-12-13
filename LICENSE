@@ -1,0 +1,29 @@
+OVERDRIVE
+Copyright (c) 2026 Elk-TheGreat. All rights reserved.
+
+The source code is public so people can read it and learn from it. That does
+not make it free to reuse. The code, the generated art, the music, the sound
+effects, the levels, the name OVERDRIVE and its logo are all covered by this
+licence.
+
+You MAY:
+  - play the game, and download and build it for your own personal use;
+  - read and study the source code;
+  - change your own copy for personal, non-commercial use;
+  - stream, record and post videos of the game, including monetised ones;
+  - open issues and pull requests on the official repository.
+
+You MAY NOT, without written permission from the copyright holder:
+  - sell the game or any changed version of it, or charge for access to it;
+  - upload or redistribute the game, its builds or its source code, changed or
+    not, on any store, portal or website (except forks on GitHub made to send
+    a pull request to the official repository);
+  - put the game, or a changed version of it, behind ads or in-app purchases;
+  - reuse its art, music, sounds, levels or code in another product.
+
+Third-party components keep their own licences; see THIRD-PARTY-NOTICES.txt.
+Three.js is MIT-licensed, and nothing here restricts what its licence allows.
+
+THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. IN NO EVENT SHALL
+THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE GAME OR ITS USE.

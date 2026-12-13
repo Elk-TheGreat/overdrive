@@ -64,7 +64,7 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 
 **Events.** Between portals the road stages a set piece, announced a moment before it starts: **Orb Rush** (a river of orbs across the whole road), **Surge** (hazards at their densest, double score while it lasts) and **Boost Lane** (pads that kick you forward). Clear one cleanly for a bonus.
 
-**Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut**, **The Hydra**, **The Manta**, **The Colossus** or **The Serpent**. It throws three waves of its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 15, 18, 21 and 24 have a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
+**Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut**, **The Hydra**, **The Manta**, **The Colossus** or **The Serpent**. It throws three waves of its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 15, 18, 21, 24, 28 and 30 have a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
 
 **Songs** run about two minutes before they repeat, with a hook variation, a breakdown and a build back into the drop.
 
@@ -110,7 +110,9 @@ Each rank of **OVERDRIVE Core** raises your OVERDRIVE a level, and every level a
 | LV3 | SHOCKWAVE | Launching OVERDRIVE blasts away every hazard in the next 45 m |
 | LV4 | HELIX | Light spirals coil through the tunnel; energy is worth double |
 | LV5 | SUPERNOVA | The tunnel burns in every colour and the gates spin; smashes score double |
-| LV6 | HYPERNOVA | Space twists around you; OVERDRIVE ends in a nova that clears 80 m | Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.
+| LV6 | HYPERNOVA | Space twists around you; OVERDRIVE ends in a nova that clears 80 m |
+
+Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.
 
 ## Unlocks
 
@@ -123,6 +125,10 @@ The 31 achievements unlock paint jobs, starting worlds, trails, impact effects, 
 - **Slow PC?** Adaptive resolution is on by default. You can also pick Low or Medium in Settings.
 - **Motion or light sensitivity**: turn down camera shake, screen flashes and motion blur in Settings.
 - **Retro look**: the CRT scanlines and chiptune sound effects are on by default; switch either off under RETRO in Settings.
+
+## Licence
+
+OVERDRIVE is source-available, not open source: you can play it, read the code, build it and change it for yourself, and stream or post videos of it. Selling it, re-uploading it or reusing its parts needs permission. See [LICENSE](LICENSE). Three.js is MIT-licensed; its notice is in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## For developers
 
