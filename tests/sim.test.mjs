@@ -171,4 +171,16 @@ console.log('ALL PASSED');
   assert.deepEqual([...kinds].sort(), ['boost', 'corkscrew', 'hyper', 'rush', 'stampede', 'surge']);
   console.log(`set pieces: ${[...kinds].join(', ')} all appear; ${twists} corkscrews, all clear of hazards`);
 }
+// Every world is complete: scenery, sky, ground, song, hazard skin and topper, and a level that visits it.
+{
+  const { WORLD_IDS } = await import('../src/game/worlds.js'), { ENVIRONMENTS } = await import('../src/render/environment.js');
+  const { SKINS } = await import('../src/render/entities.js'), { SONG_NAMES } = await import('../src/audio/music.js');
+  const skies = new Set(), pats = new Set();
+  for (const w of WORLD_IDS) {
+    assert(ENVIRONMENTS[w], `no environment for ${w}`); assert(SONG_NAMES[w], `no song for ${w}`); assert(SKINS[w], `no hazard skin for ${w}`);
+    assert(LEVELS.some((l) => l.world === w), `no level in ${w}`); skies.add(ENVIRONMENTS[w].sky); pats.add(SKINS[w][0]);
+  }
+  assert.equal(skies.size, WORLD_IDS.length, 'two worlds share a sky'); assert.equal(pats.size, WORLD_IDS.length, 'two worlds share a hazard pattern');
+  console.log(`worlds: all ${WORLD_IDS.length} complete, each with its own sky, song and hazard look; ${LEVELS.length} levels`);
+}
 console.log('ALL PASSED (with levels)');

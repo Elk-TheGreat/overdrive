@@ -59,6 +59,8 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 | Sugar Rush | Chiptune | Blackline | Dark phonk |
 | Cloudreach | Eurobeat | Petal Pass | City pop |
 | Tranquility | Space disco | Rustworks | Breakbeat |
+| Thunderhead | Dubstep | Sunset Plains | Afrobeat |
+| Vapor Mall | Future funk | Toxic Bayou | Swamp rock |
 
 **Events.** Between portals the road stages a set piece, announced a moment before it starts: **Orb Rush** (a river of orbs across the whole road), **Surge** (hazards at their densest, double score while it lasts) and **Boost Lane** (pads that kick you forward). Clear one cleanly for a bonus.
 
@@ -74,7 +76,7 @@ Reach a themed world through a portal and you can start runs there from the Gara
 
 ## Levels
 
-Twenty-four fixed courses in two circuits: the first takes you through twelve worlds, the second through the four far worlds and then the old ones again, harder. Each one introduces or mixes hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
+Thirty fixed courses in three circuits: the first takes you through twelve worlds, the second through the four far worlds and then the old ones again, harder, and the third through the four newest worlds: Thunderhead, Sunset Plains, Vapor Mall and Toxic Bayou. Each one introduces or mixes hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
 
 **Each level is wilder than the last.** Later levels bend the road harder, make it sway, thump the camera with the music, and bring set pieces more often:
 
@@ -91,7 +93,9 @@ The last stretch of every level is a **Final Stretch**: double score to the line
 
 They stay readable. The road under your craft is always level; only the road ahead twists. A corkscrew never has a hazard in it, and the road stays clear long enough for anything after it to turn upright before it reaches you. Hyperspeed spaces its hazards for the higher speed. The colour code never changes.
 
-**Hazards wear their world.** Every world dresses its blocks, pop-ups, crushers, rollers and wrecking balls in its own material: boardwalk planks on Sol Coast, coral in Coral Deep, carved sandstone in Red Sands, ice in Frostline, candy stripes in Sugar Rush, cracked gravestone in Grave Shift, basalt with lava seams in Caldera, temple stone and vines in Lost Canopy, marble in Cloudreach, riveted panels in Tranquility, lacquer and gold in Petal Pass, rusted plate with hazard stripes in Rustworks, circuit traces in Hexcore, and crystal in Prism Void. The glowing edges and floor markings keep the shared colour code, so a themed hazard still reads at a glance.
+**Hazards wear their world.** Every world dresses its blocks, pop-ups, crushers, rollers and wrecking balls in its own material: boardwalk planks on Sol Coast, coral in Coral Deep, carved sandstone in Red Sands, ice in Frostline, candy stripes in Sugar Rush, cracked gravestone in Grave Shift, basalt with lava seams in Caldera, temple stone and vines in Lost Canopy, marble in Cloudreach, riveted panels in Tranquility, lacquer and gold in Petal Pass, rusted plate with hazard stripes in Rustworks, circuit traces in Hexcore, crystal in Prism Void, slate split by lightning in Thunderhead, painted clay in Sunset Plains, pastel marble on a checker plinth in Vapor Mall, and slime-streaked drums in Toxic Bayou.
+
+Each solid hazard also wears a **topper** in its world's style, so you can tell the world from its outline: a rooftop antenna in Meridian, a beach umbrella on Sol Coast, coral spikes, a small pyramid, a snow cap with icicles, a gumdrop, a gravestone and cross, lava spikes, a leafy bush, a gilded dome, a radar dish, a pagoda roof, a warning beacon, a hex emitter, a crystal cluster, a lightning rod, a thatched roof, a marble head in sunglasses and a leaking barrel. The glowing edges and floor markings keep the shared colour code, so a themed hazard still reads at a glance.
 
 ## Upgrades
 
@@ -126,7 +130,7 @@ The 31 achievements unlock paint jobs, starting worlds, trails, impact effects, 
 src/core      config, random numbers, input, saves
 src/game      simulation, course generator, autopilot, progression (no graphics or sound code)
 src/render    worlds, portals, ship, hazards, particles, post-processing
-src/audio     synthesised samples, songs for sixteen worlds, sound effects
+src/audio     synthesised samples, songs for twenty worlds, sound effects
 src/ui        HUD, menus, styles
 tests         fairness, determinism and balance checks
 launcher      source of OVERDRIVE.exe

@@ -143,7 +143,7 @@ export class UI {
     return `<div class="col xwide"><h1>LEVELS</h1>
       <div class="tabs">${DIFF_ORDER.map((k) => `<button class="nav tab ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}">${DIFFS[k].name}</button>`).join('')}<span class="startot">${prog.starCount()} / ${LEVELS.length * 9} <s>&#9733;</s></span></div>
       <p class="note">${DIFFS[dk].tag} Stars: finish, collect 70% of the energy, take no hits.</p>
-      <div class="scroll lvscroll">${[0, 12].map((c0) => `<h2 class="circ">CIRCUIT ${c0 ? 'II' : 'I'}</h2><div class="levels">${L.slice(c0, c0 + 12).map((l) => { const w = WORLDS[l.world], st = l.r?.stars || [0, 0, 0];
+      <div class="scroll lvscroll">${[0, 12, 24].filter((c0) => c0 < LEVELS.length).map((c0) => `<h2 class="circ">CIRCUIT ${['I', 'II', 'III'][c0 / 12]}</h2><div class="levels">${L.slice(c0, c0 + 12).map((l) => { const w = WORLDS[l.world], st = l.r?.stars || [0, 0, 0];
         return `<button class="nav lvl ${l.open ? '' : 'locked'} ${l.i === focus ? 'first' : ''}" data-act="${l.open ? 'playLevel' : 'deny'}" data-v="${l.i}" style="--c:${w.tint}"><em>${l.i + 1}</em><b>${l.name}</b><span>${l.open ? `${w.name}  /  ${w.genre}` : 'Finish the previous level'}</span><i>${st.map((s) => `<s class="${s ? 'on' : ''}">&#9733;</s>`).join('')}</i><u>${l.r?.score ? fmt(l.r.score) : `${fmt(l.len)} m`}</u></button>`; }).join('')}</div>`).join('')}</div>
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
   }

@@ -1,5 +1,5 @@
 import { MODES, baseSpeed } from '../core/config.js';
-// The sixteen worlds and the portals between them. Pure data and logic: no graphics, no sound.
+// The twenty worlds and the portals between them. Pure data and logic: no graphics, no sound.
 import { RNG } from '../core/rng.js';
 
 const W = (id, name, desc, genre, tint) => ({ id, name, desc, genre, tint });
@@ -20,6 +20,10 @@ export const WORLDS = Object.fromEntries([
   W('hexcore', 'HEXCORE', 'Inside the reactor shaft', 'TECHNO', '#7d6bff'),
   W('prism', 'PRISM VOID', 'Crystal shards, endless aurora', 'MELODIC PHONK', '#b98cff'),
   W('blackline', 'BLACKLINE', 'White light. Nothing else', 'DARK PHONK', '#e6edff'),
+  W('storm', 'THUNDERHEAD', 'Wind farms under a living storm', 'DUBSTEP', '#ffe14a'),
+  W('savanna', 'SUNSET PLAINS', 'Acacias, giants and a red sun', 'AFROBEAT', '#ff8a3a'),
+  W('vapor', 'VAPOR MALL', 'Marble heads in a pastel dream', 'FUTURE FUNK', '#ff9ee8'),
+  W('swamp', 'TOXIC BAYOU', 'Glowing water and leaking barrels', 'SWAMP ROCK', '#9dff3a'),
 ].map((w) => [w.id, w]));
 export const WORLD_IDS = Object.keys(WORLDS);
 

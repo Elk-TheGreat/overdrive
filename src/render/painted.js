@@ -1,4 +1,4 @@
-// The twelve painted worlds. Colours are linear RGB and deliberately sit below the hazards in brightness;
+// The sixteen painted worlds. Colours are linear RGB and deliberately sit below the hazards in brightness;
 // the track itself stays dark and neutral everywhere, so magenta, cyan and violet always read the same.
 import { RNG } from '../core/rng.js';
 import { Props } from './props.js';
@@ -18,6 +18,10 @@ export const PAINTED = {
   lunar: { sky: 13, a: '#8fe9ff', b: '#a6b4ff', c: '#ffd27a', fog: [0.016, 0.018, 0.03], sun: [[-0.6, 0.45, -0.4], [0.95, 0.95, 0.9], [0.07, 0.08, 0.12]], air: { color: [0.8, 0.85, 1], size: 0.06, fall: -0.15, drift: 0.4, alpha: 0.3 } },
   sakura: { sky: 14, a: '#7ff0ff', b: '#ff8fc0', c: '#ffc27a', fog: [0.36, 0.17, 0.20], sun: [[0.1, 0.3, -0.95], [0.95, 0.62, 0.55], [0.22, 0.16, 0.24]], air: { color: [1, 0.62, 0.78], size: 0.14, fall: 1.1, drift: 2.4, alpha: 0.8 } },
   rust: { sky: 15, a: '#6fe6ff', b: '#ff9a3c', c: '#ffcf6a', fog: [0.17, 0.085, 0.04], sun: [[0.3, 0.5, -0.8], [0.80, 0.46, 0.22], [0.12, 0.09, 0.08]], air: { color: [1, 0.55, 0.2], size: 0.08, fall: -1.2, drift: 1.4, alpha: 0.75 } },
+  storm: { sky: 16, a: '#7fe8ff', b: '#ffe14a', c: '#d8e2ff', fog: [0.06, 0.07, 0.10], sun: [[-0.2, 0.7, -0.6], [0.42, 0.46, 0.58], [0.10, 0.11, 0.15]], air: { color: [0.75, 0.82, 1], size: 0.06, fall: 9, drift: 3, alpha: 0.55 } },
+  savanna: { sky: 17, a: '#6fe9ff', b: '#ff8a3a', c: '#ffd06a', fog: [0.38, 0.14, 0.05], sun: [[0, 0.22, -1], [1, 0.52, 0.22], [0.22, 0.13, 0.11]], air: { color: [1, 0.7, 0.35], size: 0.06, fall: -0.1, drift: 2.2, alpha: 0.3 } },
+  vapor: { sky: 18, a: '#5ff0ff', b: '#ff8ee0', c: '#b89cff', fog: [0.34, 0.20, 0.42], sun: [[0.3, 0.6, -0.7], [0.80, 0.62, 0.78], [0.30, 0.24, 0.38]], air: { color: [1, 0.8, 1], size: 0.1, fall: -0.15, drift: 0.6, alpha: 0.35 } },
+  swamp: { sky: 19, a: '#7fffc8', b: '#9dff3a', c: '#ffcf5a', fog: [0.035, 0.075, 0.035], sun: [[0.3, 0.5, -0.7], [0.30, 0.42, 0.22], [0.06, 0.10, 0.06]], air: { color: [0.7, 1, 0.3], size: 0.09, fall: -0.6, drift: 0.7, alpha: 0.8 } },
   canopy: { sky: 11, a: '#7dffd8', b: '#b6e04a', c: '#ffe08a', fog: [0.13, 0.19, 0.065], sun: [[0.3, 0.8, -0.45], [0.60, 0.56, 0.28], [0.10, 0.16, 0.10]], air: { color: [0.9, 1, 0.5], size: 0.09, fall: -0.2, drift: 0.8, alpha: 0.65 } },
 };
 
@@ -300,6 +304,97 @@ export const BUILD_PAINTED = {
     }
     sides(10, (s, u) => { const x = s * r.range(24, 40), z = u * L + 32; P.add('box', x, 0, z, [12, 7, 10], iron); P.add('box', x - s * 6.05, 0.5, z, [0.2, 5, 6], hot, { glow: 0.9 }); }); // furnaces, doors glowing
     sides(40, (s, u, i) => { P.add('rod', s * 7.4, 0, u * L, [0.3, 1.4, 0.3], i % 2 ? warn : rgb(0.1, 0.1, 0.1)); });
+    P.build(g, L);
+  },
+  storm(g) {
+    const r = new RNG(163), L = 640, P = new Props(), grass = rgb(0.035, 0.06, 0.04), steel = rgb(0.30, 0.32, 0.36), volt = rgb(1, 0.85, 0.2);
+    sides(26, (s, u) => { // vertical-axis wind turbines, spinning in the gale
+      const x = s * r.range(16, 46), z = u * L + r.range(-6, 6), h = r.range(14, 24), o = { spin: r.range(2.5, 4) * (r.chance(0.5) ? 1 : -1) };
+      P.add('rod', x, 0, z, [0.5, h, 0.5], steel); P.add('ring', x, h * 0.72, z, [5, h * 0.45, 5], rgb(0.75, 0.78, 0.82), o); P.add('ring', x, h * 0.72, z, [5, h * 0.45, 5], rgb(0.62, 0.66, 0.72), { ...o, yaw: 1.57 });
+      P.add('ball', x, h, z, [0.6, 0.6, 0.6], rgb(1, 0.12, 0.08), { glow: 1 });
+    });
+    for (let i = 0; i < 6; i++) { // pylons carrying a line beside the road
+      const s = i % 2 ? 1 : -1, x = s * 24, z = i * 107 + 30;
+      for (const k of [-1.6, 1.6]) P.add('box', x + k, 0, z, [0.35, 22, 0.35], steel, { tilt: -k * 0.05 });
+      for (const y of [13, 18]) P.add('box', x, y, z, [9, 0.4, 0.4], steel); for (const k of [-4, 4]) P.add('gem', x + k, 12.4, z, [0.5, 1.2, 0.5], volt, { glow: 0.8 });
+    }
+    sides(48, (s, u) => { const w = r.range(8, 30); P.add('dome', s * r.range(14, 120), -0.6, u * L, [w, w * r.range(0.08, 0.22), w * 1.3], vary(r, grass, 0.3)); });
+    sides(60, (s, u) => { const x = s * r.range(8, 16), h = r.range(0.5, 1.4); for (let i = 0; i < 3; i++) P.add('cone', x + i * 0.3, 0, u * L, [0.18, h, 0.18], rgb(0.10, 0.13, 0.06), { sway: 1.6, tilt: (i - 1) * 0.25 }); }); // grass bent by the wind
+    for (const [x, z] of [[-60, 150], [70, 420]]) { // tesla towers crackling
+      P.add('cyl', x, 0, z, [6, 30, 6], rgb(0.18, 0.18, 0.22)); P.add('ball', x, 31, z, [8, 5, 8], steel); P.add('ring', x, 31, z, [12, 12, 2], volt, { glow: 0.9, spin: 1.2 });
+    }
+    sides(24, (s, u, i) => { P.add('rod', s * 7.6, 0, u * L, [0.2, 3.4, 0.2], steel); P.add('box', s * 7.6, 3.4, u * L, [0.3, 0.3, 0.3], i % 3 ? volt : rgb(1, 0.15, 0.1), { glow: 1 }); });
+    P.build(g, L);
+  },
+  savanna(g) {
+    const r = new RNG(167), L = 640, P = new Props(), bark = rgb(0.10, 0.06, 0.035), leaf = rgb(0.10, 0.14, 0.035), hide = rgb(0.42, 0.24, 0.08), grey = rgb(0.20, 0.17, 0.16);
+    sides(40, (s, u) => { // acacias: a crooked trunk and a flat crown
+      const x = s * (r.chance(0.6) ? r.range(10, 24) : r.range(30, 90)), z = u * L + r.range(-4, 4), h = r.range(5, 10), l = r.range(-0.25, 0.25);
+      P.add('cyl', x, 0, z, [0.6, h, 0.6], bark, { tilt: l }); const tx = x - Math.sin(l) * h;
+      P.add('ball', tx, h, z, [h * 1.3, h * 0.22, h * 1.1], vary(r, leaf, 0.3)); P.add('ball', tx + h * 0.3, h * 1.06, z + 1, [h * 0.8, h * 0.16, h * 0.7], vary(r, leaf, 0.3));
+    });
+    const giraffe = (x, z, k) => { const o = { ph: x + z }, c = rgb(0.55, 0.32, 0.08);
+      for (const [a, b] of [[-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1]]) P.add('rod', x + a * k, 0, z + b * k, [0.35 * k, 3.6 * k, 0.35 * k], c, o);
+      P.add('ball', x, 4.1 * k, z, [1.6 * k, 1.5 * k, 3 * k], c, { ...o, stripe: 0 }); P.add('rod', x, 4.2 * k, z + 1.2 * k, [0.45 * k, 4.6 * k, 0.45 * k], c, { ...o, tilt: 0, yaw: 0 });
+      P.add('ball', x, 8.9 * k, z + 1.6 * k, [0.7 * k, 0.7 * k, 1.5 * k], c, o); for (let i = 0; i < 5; i++) P.add('ball', x + (i % 2 - 0.5) * 0.7 * k, (3.6 + i * 0.25) * k, z + (i - 2) * 0.55 * k, [0.45 * k, 0.4 * k, 0.45 * k], rgb(0.2, 0.1, 0.03), o); };
+    const elephant = (x, z, k) => { const o = { ph: x + z, bob: 0.08 };
+      P.add('ball', x, 3.4 * k, z, [3.4 * k, 3 * k, 4.6 * k], grey, o); for (const [a, b] of [[-0.9, -1.3], [0.9, -1.3], [-0.9, 1.3], [0.9, 1.3]]) P.add('cyl', x + a * k, 0, z + b * k, [1 * k, 2.6 * k, 1 * k], grey, o);
+      P.add('ball', x, 4.2 * k, z + 2.6 * k, [1.8 * k, 1.8 * k, 1.6 * k], grey, o); for (const a of [-1, 1]) P.add('ball', x + a * 1.2 * k, 4.2 * k, z + 2.3 * k, [1.6 * k, 2 * k, 0.3 * k], grey, o);
+      P.add('cone', x, 1.2 * k, z + 3.2 * k, [0.6 * k, 2.8 * k, 0.6 * k], grey, { ...o, sway: 0.15 }); for (const a of [-0.5, 0.5]) P.add('cone', x + a * k, 3.4 * k, z + 3.3 * k, [0.2 * k, 1.2 * k, 0.2 * k], rgb(0.8, 0.75, 0.6), { ...o, tilt: Math.PI * 0.7 }); };
+    giraffe(-18, 60, 1.2); giraffe(-21, 66, 1); giraffe(24, 300, 1.3); giraffe(-30, 470, 1.1); elephant(28, 150, 1.4); elephant(-34, 380, 1.6); elephant(36, 560, 1.2);
+    sides(36, (s, u) => { const x = s * r.range(9, 40), h = r.range(2, 6); P.add('cone', x, 0, u * L + 9, [h * 0.6, h, h * 0.6], vary(r, rgb(0.36, 0.17, 0.07), 0.15)); }); // termite mounds
+    sides(120, (s, u) => { const x = s * r.range(7.6, 30), h = r.range(0.5, 1.3); P.add('cone', x, 0, u * L, [0.6, h, 0.6], vary(r, rgb(0.42, 0.30, 0.08), 0.25), { sway: 0.4 }); }); // dry grass
+    for (let i = 0; i < 6; i++) { // a village of round huts
+      const s = i % 2 ? 1 : -1, x = s * r.range(20, 34), z = i * 106 + 50; P.add('cyl', x, 0, z, [5, 2.6, 5], hide); P.add('cone', x, 2.6, z, [6.4, 3.4, 6.4], rgb(0.48, 0.34, 0.12)); P.add('box', x - s * 2.4, 0, z, [0.3, 1.6, 1.1], rgb(1, 0.5, 0.15), { glow: 0.6 });
+    }
+    sides(10, (s, u) => { const w = r.range(20, 40); P.add('dome', s * r.range(70, 130), -1, u * L, [w, w * 0.5, w], rgb(0.30, 0.13, 0.06)); }); // kopjes
+    P.build(g, L);
+  },
+  vapor(g) {
+    const r = new RNG(173), L = 600, P = new Props(), marble = rgb(0.72, 0.66, 0.74), pink = rgb(0.85, 0.42, 0.68), teal = rgb(0.25, 0.62, 0.66), lav = rgb(0.52, 0.42, 0.85);
+    sides(40, (s, u, i) => { // colonnade in pastel marble
+      const x = s * 10.5, z = u * L; P.add('box', x, 0, z, [1.8, 0.6, 1.8], marble); P.add('rod', x, 0.6, z, [1.2, 8, 1.2], marble, { stripe: 0 }); P.add('box', x, 8.6, z, [1.9, 0.6, 1.9], marble);
+      if (i % 2) P.add('box', x, 9.2, z + L / 40, [1.4, 0.8, L / 20 + 1.4], i % 4 < 2 ? pink : teal);
+    });
+    for (const [x, z, k] of [[-30, 80, 1], [34, 260, 1.3], [-38, 430, 1.5], [30, 560, 0.9]]) { // giant classical heads
+      P.add('box', x, 0, z, [9 * k, 6 * k, 9 * k], marble); P.add('cyl', x, 6 * k, z, [3.2 * k, 4 * k, 3.2 * k], marble);
+      P.add('ball', x, 13 * k, z, [7.5 * k, 9 * k, 8 * k], marble); P.add('ball', x, 16.5 * k, z - 0.6 * k, [8 * k, 5 * k, 8.5 * k], rgb(0.64, 0.58, 0.68)); P.add('cone', x, 11.6 * k, z + 4.1 * k, [1.2 * k, 2.6 * k, 1.4 * k], marble, { tilt: 0.2 });
+      for (const a of [-1.4, 1.4]) P.add('box', x + a * k, 13.6 * k, z + 3.6 * k, [2 * k, 0.5 * k, 0.4], rgb(0.02, 0.02, 0.04)); // sunglasses
+      P.add('box', x, 13.6 * k, z + 3.7 * k, [5.2 * k, 0.25 * k, 0.4], rgb(0.02, 0.02, 0.04));
+    }
+    sides(30, (s, u) => { // pastel palms
+      const x = s * r.range(13, 30), z = u * L + 7, h = r.range(7, 11); P.add('cyl', x, 0, z, [0.5, h, 0.5], rgb(0.62, 0.45, 0.6));
+      for (let i = 0; i < 7; i++) P.add('frond', x, h - 0.1, z, [3.6, 3, 3.6], i % 2 ? teal : rgb(0.35, 0.7, 0.62), { yaw: i * 0.9, sway: 0.2 });
+    });
+    sides(36, (s, u) => { const w = r.range(1.4, 3.6); P.add(r.pick(['gem', 'ring', 'box', 'pyr']), s * r.range(12, 40), r.range(6, 22), u * L, [w, w, w], r.pick([pink, teal, lav]), { glow: 0.35, spin: r.range(-1, 1), bob: 1.2 }); }); // floating solids
+    sides(20, (s, u) => { const x = s * r.range(40, 90), h = r.range(10, 40); P.add('box', x, 0, u * L, [12, h, 12], r.pick([pink, lav, teal, marble]), { stripe: 0 }); for (let y = 3; y < h; y += 4) P.add('box', x, y, u * L, [12.2, 0.4, 12.2], rgb(1, 0.8, 1), { glow: 0.5 }); }); // pastel mall towers
+    sides(40, (s, u, i) => P.add('ball', s * 7.6, 0.3, u * L, [0.6, 0.6, 0.6], i % 2 ? pink : teal, { glow: 0.8 }));
+    P.build(g, L);
+  },
+  swamp(g) {
+    const r = new RNG(179), L = 640, P = new Props(), wood = rgb(0.06, 0.045, 0.03), moss = rgb(0.12, 0.16, 0.08), toxic = rgb(0.55, 1, 0.15), rust = rgb(0.30, 0.16, 0.06);
+    sides(60, (s, u) => { // cypress with hanging moss
+      const x = s * r.range(10, 40), z = u * L + r.range(-4, 4), h = r.range(8, 16);
+      P.add('cone', x, 0, z, [h * 0.28, h * 0.3, h * 0.28], wood); P.add('cyl', x, 0, z, [h * 0.12, h, h * 0.12], wood);
+      P.add('ball', x, h, z, [h * 0.8, h * 0.3, h * 0.8], vary(r, rgb(0.05, 0.10, 0.04), 0.3));
+      for (let i = 0; i < 4; i++) P.add('cone', x + r.range(-0.3, 0.3) * h, h * 0.92, z + r.range(-0.3, 0.3) * h, [0.6, h * 0.4, 0.6], moss, { tilt: Math.PI, sway: 0.6 });
+    });
+    sides(50, (s, u, i) => { // leaking barrels
+      const x = s * r.range(8, 20), z = u * L + 3, t = r.range(-0.4, 0.4); P.add('cyl', x, 0, z, [1.1, 1.5, 1.1], i % 3 ? rust : rgb(0.6, 0.45, 0.05), { tilt: t });
+      P.add('dome', x + 0.8, 0, z + 0.8, [2.4, 0.2, 2.4], toxic, { glow: 0.9 });
+    });
+    for (let i = 0; i < 8; i++) { // shacks on stilts
+      const s = i % 2 ? 1 : -1, x = s * r.range(20, 36), z = i * 80 + 20;
+      for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) P.add('rod', x + a, 0, z + b, [0.3, 3, 0.3], wood);
+      P.add('box', x, 3, z, [6, 4, 6], vary(r, rgb(0.11, 0.08, 0.05))); P.add('pyr', x, 7, z, [7.5, 2.4, 7.5], rgb(0.16, 0.10, 0.06)); P.add('box', x - s * 3.05, 4.4, z, [0.2, 1.2, 1.2], rgb(1, 0.7, 0.2), { glow: 0.8 });
+    }
+    sides(46, (s, u) => P.add('ball', s * r.range(8, 30), r.range(1, 5), u * L + r.range(0, 10), [0.22, 0.22, 0.22], toxic, { glow: 1, bob: 0.8 })); // fireflies
+    sides(70, (s, u) => { const w = r.range(1, 3); P.add('dome', s * r.range(8, 26), -0.05, u * L, [w, 0.15, w], vary(r, rgb(0.08, 0.20, 0.05), 0.3)); }); // lily pads
+    for (const z of [100, 420]) { // a broken pipeline arching over the road, dripping
+      for (const sd of [-1, 1]) P.add('box', sd * 12, 0, z, [1.6, 10, 1.6], rust);
+      P.add('rod', 0, 10.4, z, [2.2, 26, 2.2], rust, { tilt: Math.PI / 2 }); P.add('cone', 3, 7.2, z, [0.6, 3, 0.6], toxic, { glow: 1, tilt: Math.PI });
+    }
+    sides(40, (s, u) => { P.add('rod', s * 7.4, 0, u * L, [0.25, 1.6, 0.25], wood); });
     P.build(g, L);
   },
 };

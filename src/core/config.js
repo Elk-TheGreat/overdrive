@@ -88,7 +88,14 @@ export const LEVELS = [
   LV('AVALANCHE', 'frost', 3700, 3000, ['drops', 'slalom', 'ducks', 'needle', 'pendulums', 'gauntlet'], 'The sky keeps falling. Boss: the Serpent', 5),
   LV('DEAD OF NIGHT', 'haunt', 3800, 3100, ['squeeze', 'shifters', 'popups', 'corridor', 'movers', 'drops'], 'Read every telegraph'),
   LV('ERUPTION', 'caldera', 4000, 3300, ['gauntlet', 'crushers', 'pits', 'rollers', 'lasers', 'drops'], 'Everything at once, at full heat'),
-  LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums'], 'Boss: the Colossus. The last run', 4),
+  LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums'], 'Boss: the Colossus. The end of circuit two', 4),
+  // Circuit three: the four newest worlds
+  LV('STORMCHASER', 'storm', 3600, 3000, ['lasers', 'drops', 'weave', 'needle', 'rollers', 'pits'], 'Lightning drops blocks from the sky'),
+  LV('GOLDEN PLAINS', 'savanna', 3700, 3100, ['rollers', 'hurdles', 'slalom', 'pendulums', 'popups', 'corridor'], 'The herd is running. Rollers everywhere'),
+  LV('MALL RAT', 'vapor', 3800, 3200, ['shifters', 'popups', 'mixed', 'squeeze', 'lasers', 'ducks'], 'Nothing in the mall stays put'),
+  LV('BOG BLAST', 'swamp', 3900, 3300, ['pits', 'movers', 'crushers', 'drops', 'weave', 'pendulums'], 'Boss: the Hydra rises from the bayou', 2),
+  LV('SUPERCELL', 'storm', 4200, 3500, ['gauntlet', 'lasers', 'drops', 'rollers', 'squeeze', 'needle', 'shifters'], 'The storm at full strength'),
+  LV('LAST RESORT', 'vapor', 4600, 3800, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums', 'rollers'], 'Boss: the Juggernaut. The final run', 1),
 ];
 // Heat: every level is a notch wilder than the last. It drives the road's twist and sway, how often set
 // pieces come, which ones appear, and the final stretch. Hazard rules never change with it.
@@ -97,11 +104,11 @@ export const SET_PIECES = [ // [event, first level it appears in (0-based)]
   ['rush', 0], ['boost', 1], ['surge', 2], ['corkscrew', 3], ['hyper', 6], ['stampede', 9],
 ];
 export function levelMode(i, diff) {
-  const L = LEVELS[i], D = DIFFS[diff], heat = levelHeat(i);
+  const L = LEVELS[i], D = DIFFS[diff], heat = levelHeat(i), e = i < 24 ? i : 23 + (i - 23) * 0.4; // circuit three is wilder, not much faster
   return {
     id: 'level', name: `LEVEL ${i + 1}`, level: i, diff, length: L.len, phrases: L.phrases, boss: L.boss, heat,
     events: SET_PIECES.filter(([, at]) => i >= at).map(([e]) => e), eventGap: 760 - 330 * heat, // metres between set pieces
-    v0: (44 + i * 1.6) * D.speed, vMax: (68 + i * 3.4) * D.speed, vLen: 2600, diffOffset: Math.max(0, L.at + D.diff), diffLen: 4600, gapScale: D.gap,
+    v0: (44 + e * 1.6) * D.speed, vMax: (68 + e * 3.4) * D.speed, vLen: 2600, diffOffset: Math.max(0, L.at + D.diff), diffLen: 4600, gapScale: D.gap,
     startEnergy: 40, shield: D.shield, regen: D.regen, lethal: true,
   };
 }

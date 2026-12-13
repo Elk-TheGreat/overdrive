@@ -225,7 +225,7 @@ export class View {
   warm() {
     this.r.compile(this.scene, this.cam);
     const e = this.ents;
-    for (const i of [e.solid, e.field, e.mover, e.mark, e.core, e.halo, e.ball, e.cage, ...e.pow]) if (!i.geo.instanceCount) i.geo.instanceCount = 1;
+    for (const i of [e.solid, e.field, e.mover, e.mark, e.core, e.halo, e.ball, e.top, e.cage, ...e.pow]) if (!i.geo.instanceCount) i.geo.instanceCount = 1;
     for (const m of this.boss.models) m.g.visible = true;
     const id = this.env.id; this.portals.show(true); for (const w in WORLDS) { this.env.set(w); this.render(); }
     this.portals.show(false); this.env.set(id); this.boss.off();

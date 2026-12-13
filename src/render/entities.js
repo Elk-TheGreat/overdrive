@@ -17,11 +17,39 @@ const POW_SHAPES = {
 // Each world dresses its solid hazards in its own material: [pattern, body, trim]. Edges, telegraph slits and
 // floor spill keep the shared colour language, so a themed hazard still reads at a glance.
 export const SKINS = {
-  meridian: [0, '#4a1a5a', '#ffd28a'], coast: [1, '#b0703c', '#ffb35a'], reef: [2, '#e0607a', '#ffd6a8'], dune: [3, '#b98a50', '#4a2e14'],
-  frost: [4, '#86bde6', '#e4f6ff'], candy: [5, '#fff0f6', '#ff3b7a'], haunt: [6, '#8a909c', '#78d850'], caldera: [7, '#2a1410', '#ff6a1a'],
+  meridian: [0, '#3a2a6a', '#ffd28a'], coast: [1, '#b0703c', '#ffb35a'], reef: [2, '#e0607a', '#ffd6a8'], dune: [3, '#b98a50', '#4a2e14'],
+  frost: [4, '#86bde6', '#e4f6ff'], candy: [5, '#fff0f6', '#ff3b7a'], haunt: [6, '#9aa0aa', '#78d850'], caldera: [7, '#2a1410', '#ff6a1a'],
   canopy: [8, '#9a9870', '#5fb02a'], cloud: [9, '#e6ecf6', '#ffc94a'], lunar: [10, '#c0c6d4', '#ffcf6a'], sakura: [11, '#8e1c26', '#ffcc55'],
   rust: [12, '#7a3a1a', '#ffcc22'], hexcore: [13, '#2a2050', '#ffd45c'], prism: [14, '#7a5ad0', '#ff8ad8'], blackline: [15, '#c8cfe0', '#ffffff'],
+  storm: [16, '#3a4258', '#ffe14a'], savanna: [17, '#a8642a', '#f0c060'], vapor: [18, '#d8c8e8', '#ff8ee0'], swamp: [19, '#3c4a22', '#9dff3a'],
 };
+// A themed piece on top of each solid hazard, so its outline tells you the world too. Tones: 0 body, 1 trim,
+// 2 glowing trim, 3 white, 4 near black. Built one unit wide, standing on y = 0.
+const T = (g, tone, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; g.rotateX(rx); g.rotateZ(rz); g.translate(x, y, z); g.setAttribute('tone', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(tone), 1)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'tone'].includes(k)) g.deleteAttribute(k); return g; };
+const box3 = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n), cone = (r, h, n = 10) => new THREE.ConeGeometry(r, h, n), ball = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
+const TOPPERS = {
+  meridian: () => [T(box3(0.7, 0.3, 0.7), 0, 0, 0.15), T(box3(0.07, 1.5, 0.07), 0, 0.15, 1.05), T(ball(0.12), 2, 0.15, 1.85), T(box3(0.5, 0.2, 0.05), 2, -0.1, 0.5, 0.36)],
+  coast: () => [T(cyl(0.04, 0.04, 1.2), 3, 0, 0.6), T(cone(0.8, 0.4, 12), 1, 0, 1.3), T(cone(0.81, 0.36, 12), 3, 0, 1.27)],
+  reef: () => [T(cone(0.16, 1.1, 6), 1, 0, 0.5, 0, 0, 0.35), T(cone(0.14, 0.9, 6), 1, 0.25, 0.4, 0.15, 0, -0.4), T(cone(0.12, 0.7, 6), 1, -0.3, 0.3, -0.1, 0.3, 0.6), T(ball(0.1, 0), 2, 0.1, 1.02)],
+  dune: () => [T(new THREE.ConeGeometry(0.75, 0.9, 4).rotateY(Math.PI / 4), 0, 0, 0.45), T(new THREE.ConeGeometry(0.18, 0.22, 4).rotateY(Math.PI / 4), 2, 0, 0.82)],
+  frost: () => [T(box3(1.06, 0.22, 1.06), 3, 0, 0.05), T(ball(0.45, 1).scale(1.1, 0.5, 1), 3, 0.1, 0.15), ...[-0.35, -0.05, 0.3].map((x, i) => T(cone(0.07, 0.4 + i * 0.12, 5), 3, x, -0.2 - i * 0.06, 0.52, Math.PI))],
+  candy: () => [T(new THREE.SphereGeometry(0.42, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.3, 1), 1), T(ball(0.13), 2, 0, 0.62), T(cyl(0.015, 0.015, 0.3, 4), 4, 0.05, 0.85, 0, 0, -0.3)],
+  haunt: () => [T(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 14, 1, false, -Math.PI / 2, Math.PI), 0, 0, 0, 0, Math.PI / 2, 0), T(box3(0.84, 0.3, 0.22), 0, 0, 0.0), T(box3(0.07, 0.6, 0.07), 1, 0, 0.75), T(box3(0.34, 0.07, 0.07), 1, 0, 0.88)],
+  caldera: () => [T(cone(0.22, 1.0, 5), 0, -0.25, 0.5, 0, 0, 0.25), T(cone(0.26, 1.3, 5), 0, 0.15, 0.62, 0.1, 0, -0.15), T(cone(0.18, 0.7, 5), 0, 0.35, 0.35, -0.2, 0.2, -0.5), T(ball(0.1, 0), 2, 0.02, 1.25), T(ball(0.08, 0), 2, -0.38, 0.96)],
+  canopy: () => [T(ball(0.45, 0), 1, -0.15, 0.3), T(ball(0.35, 0), 1, 0.25, 0.42, 0.1), T(ball(0.3, 0), 1, 0, 0.7, -0.1), T(cone(0.04, 0.9, 4), 1, 0.4, -0.2, 0.52, Math.PI)],
+  cloud: () => [T(new THREE.SphereGeometry(0.45, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), 1), T(cyl(0.02, 0.02, 0.5, 4), 1, 0, 0.6), T(ball(0.07), 2, 0, 0.88)],
+  lunar: () => [T(cyl(0.05, 0.05, 0.6), 0, 0, 0.3), T(cone(0.5, 0.22, 14), 0, 0, 0.72, 0, Math.PI + 0.5), T(cyl(0.02, 0.02, 0.4, 4), 4, 0, 0.8, 0.05, 0.5), T(ball(0.06), 2, 0, 0.95, 0.15)],
+  sakura: () => [T(new THREE.ConeGeometry(0.8, 0.32, 4).rotateY(Math.PI / 4), 4, 0, 0.16), T(box3(0.5, 0.25, 0.5), 0, 0, 0.42), T(new THREE.ConeGeometry(0.6, 0.26, 4).rotateY(Math.PI / 4), 4, 0, 0.66), T(cyl(0.03, 0.03, 0.4, 4), 1, 0, 0.95), T(ball(0.07), 2, 0, 1.17)],
+  rust: () => [T(cyl(0.22, 0.26, 0.18), 4, 0, 0.09), T(cyl(0.18, 0.18, 0.3, 10), 2, 0, 0.33), T(new THREE.SphereGeometry(0.18, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 2, 0, 0.48), T(box3(0.06, 0.06, 0.06), 4, 0, 0.66)],
+  hexcore: () => [T(cyl(0.34, 0.4, 0.3, 6), 0, 0, 0.15), T(new THREE.TorusGeometry(0.28, 0.04, 4, 6), 2, 0, 0.45, 0, Math.PI / 2), T(cyl(0.12, 0.12, 0.5, 6), 2, 0, 0.55)],
+  prism: () => [T(new THREE.OctahedronGeometry(0.3).scale(0.8, 2.4, 0.8), 2, 0, 0.6), T(new THREE.OctahedronGeometry(0.2).scale(0.8, 2, 0.8), 1, 0.3, 0.3, 0.1, 0, -0.5), T(new THREE.OctahedronGeometry(0.18).scale(0.8, 2, 0.8), 1, -0.3, 0.25, -0.1, 0, 0.5)],
+  blackline: () => [T(box3(1.02, 0.06, 1.02), 3, 0, 0.03), T(box3(0.04, 0.5, 0.04), 3, 0, 0.3)],
+  storm: () => [T(cyl(0.04, 0.06, 1.3, 6), 0, 0, 0.65), T(ball(0.16, 1), 2, 0, 1.4), T(new THREE.TorusGeometry(0.22, 0.025, 4, 12), 2, 0, 1.0, 0, Math.PI / 2)],
+  savanna: () => [T(cyl(0.38, 0.38, 0.25, 12), 0, 0, 0.12), T(cone(0.7, 0.7, 12), 1, 0, 0.6), T(cyl(0.02, 0.02, 0.3, 4), 4, 0, 1.05)],
+  vapor: () => [T(box3(0.45, 0.2, 0.45), 0, 0, 0.1), T(cyl(0.12, 0.14, 0.25, 8), 0, 0, 0.32), T(ball(0.3, 2).scale(0.9, 1.1, 1), 0, 0, 0.7), T(box3(0.5, 0.08, 0.06), 4, 0, 0.72, 0.28), T(new THREE.SphereGeometry(0.31, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2.4), 1, 0, 0.75, -0.03)],
+  swamp: () => [T(cyl(0.32, 0.32, 0.7, 12), 0, 0, 0.35), T(new THREE.TorusGeometry(0.32, 0.03, 4, 14), 1, 0, 0.2, 0, Math.PI / 2), T(new THREE.TorusGeometry(0.32, 0.03, 4, 14), 1, 0, 0.55, 0, Math.PI / 2), T(new THREE.SphereGeometry(0.3, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.35, 1), 2, 0, 0.7), T(cone(0.07, 0.45, 6), 2, 0.2, 0.35, 0.3, Math.PI)],
+};
+const topperGeo = (id) => { const g = mergeGeometries((TOPPERS[id] || TOPPERS.meridian)()); g.computeVertexNormals(); return g; };
 const HAZ = /* glsl */ `
   const vec3 HOT = vec3(1.,.05,.30), JUMPC = vec3(.02,.80,1.), SLIDEC = vec3(.50,.16,1.);
   uniform float uSkin; uniform vec3 uBody, uTrim;
@@ -44,6 +72,10 @@ const HAZ = /* glsl */ `
     else if(s == 13){ vec2 g = fract(q*1.5) - .5; b += uTrim*smoothstep(.05,0.,min(abs(g.x),abs(g.y)))*step(.5, hash2(floor(q*1.5)))*(.7 + uBeat*.5); } // circuit traces
     else if(s == 14){ b = mix(b, uTrim, (.5 + .5*sin(q.x*1.7 + q.y*2.3 + uTime*.8))*.7); } // crystal
     else if(s == 15){ b *= .8 + .2*smoothstep(0.,h,y); } // white monolith
+    else if(s == 16){ float n = noise(q*1.6), bolt = smoothstep(.04,0.,abs(n-.5)); b *= .7 + .3*noise(q*5.); b += uTrim*bolt*(.4 + 2.2*step(.85, hash(floor(uTime*5.) + floor(q.x)))); } // slate split by flickering lightning
+    else if(s == 17){ float zz = abs(fract(q.x*1.2 + abs(fract(y*1.6)-.5)) - .5); b *= .75 + .25*noise(q*vec2(8.,1.5)); b = mix(b, uTrim, smoothstep(.06,.02,zz)*step(.5, fract(y*.8))); b = mix(b, vec3(.05,.02,.01), smoothstep(.06,.0,abs(fract(y*.8)-.5)-.2)*.6); } // painted clay, zigzags
+    else if(s == 18){ b = mix(b, uTrim, smoothstep(0.,h,y)*.75); if(y < .7) b = mix(vec3(.9), vec3(.1,.08,.12), step(.5, mod(floor(q.x*2.5) + floor(y*2.5), 2.))); } // pastel fade on a checker plinth
+    else if(s == 19){ float drip = smoothstep(.35,.0, abs(fract(q.x*1.4)-.5)*2. - (1. - y/h)*.8*hash2(vec2(floor(q.x*1.4), 2.))); vec2 g = fract(q*vec2(.8,1.)); b *= (.6 + .4*noise(q*3.))*(.75 + .25*smoothstep(0.,.05,g.y)); b = mix(b, uTrim*(1.1 + uBeat*.3), drip*step(y, h)*.85); } // rusted drum, slime running down
     else { vec2 g = fract(q*vec2(1.4,1.8)); b += uTrim*step(.25,g.x)*step(g.x,.75)*step(.3,g.y)*step(g.y,.7)*step(.6, hash2(floor(q*vec2(1.4,1.8))))*.6; } // lit windows
     return b;
   }
@@ -90,10 +122,10 @@ export class Entities {
           vec2 q = n.z > .5 ? p.xy + vec2(0., vS.y*.5) : (n.x > .5 ? p.zy + vec2(0., vS.y*.5) : p.xz);
           float sh = n.z > .5 ? .62 : (n.y > .5 ? .9 : .36);
           vec3 c = mix(mix(uBody*.8, skin(q, y, vS.y), near(15., 230.))*sh*1.05, HOT*sh*.6, .07);
-          float edge = smoothstep(.05+aa, .01, e) + exp(-e*5.)*.30;
+          float edge = smoothstep(.05+aa, .01, e) + exp(-e*9.)*.12;
           if(n.z > .5){
             float nr = near(60., 170.), slit = nr*smoothstep(.10+aa,.03,abs(p.x))*smoothstep(.25,.5,y)*smoothstep(vS.y-.25,vS.y-.5,y);
-            c += HOT*slit*(1.9+uBeat*.3) + HOT*(1.-nr)*.12 + HOT*exp(-abs(p.x)*3.2)*.07;
+            c += HOT*slit*(1.6+uBeat*.3) + HOT*(1.-nr)*.1;
             float tri = abs(fract((y - abs(p.x)*.9)*.9 - uTime*.6)-.5);
             c += HOT*smoothstep(.07,.0,tri)*.14*near(40., 110.);
           } else if(vKind > 1.5 && n.x > .5){
@@ -101,7 +133,7 @@ export class Entities {
             c += HOT*mix(.18, bar*.5, near(40.,110.)) + HOT*smoothstep(.08,.0,abs(y-.9))*.9;
           } else c += HOT*.05*step(.5,fract(y*1.4 + p.z*.4));
           if(vKind > .5 && vKind < 1.5) c += vec3(1.)*smoothstep(.06,0.,abs(fract(y*.8-uTime*3.)-.5)*.5)*.35*near(40., 110.);
-          c += mix(HOT, vec3(1.), .22)*edge*mix(.7, 1.5, near(60., 200.))*(1. + uLevel*.3);
+          c += mix(HOT, vec3(1.), .22)*edge*mix(.8, 1.35, near(60., 200.))*(1. + uLevel*.3);
           gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.);
         }`,
     });
@@ -224,9 +256,24 @@ export class Entities {
           gl_FragColor = vec4(vC.rgb*a*exp(-vDepth*vDepth/62500.), 1.); }`,
     }, { order: 5 });
     this.powC = POWER_IDS.map((k) => new THREE.Color(POWERS[k].tint));
+    // Themed toppers
+    this.top = new Instances(topperGeo('meridian'), { iPos: 4, iSize: 4 }, 120);
+    addMesh(scene, this.top.geo, { uniforms: this.skinU,
+      vs: /* glsl */ `attribute vec4 iPos, iSize; attribute float tone; varying vec3 vN; varying float vT, vY;
+        void main(){ vN = normal; vT = tone; vY = position.y; gl_Position = place(iPos.xyz + position*iSize.xyz); }`,
+      fs: HAZ + /* glsl */ `varying vec3 vN; varying float vT, vY;
+        void main(){ vec3 n = normalize(vN); float l = .45 + .55*max(0., dot(n, normalize(vec3(.3,.9,.5)))), nr = near(30., 200.);
+          vec3 base = vT < .5 ? uBody : vT < 1.5 ? uTrim : vT < 2.5 ? uTrim : vT < 3.5 ? vec3(.95) : vec3(.03,.03,.04);
+          vec3 c = base*l*.95 + (vT > 1.5 && vT < 2.5 ? uTrim*(1.3 + uBeat*.6) : vec3(0.)) + HOT*.12*smoothstep(.15,.0,vY)*nr;
+          gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); }`,
+    });
     this.y = { y0: 0, y1: 0, k: 1 };
   }
-  setSkin(id) { const k = SKINS[id] || SKINS.meridian, u = this.skinU; this.skinId = id; u.uSkin.value = k[0]; u.uBody.value.set(k[1]); u.uTrim.value.set(k[2]); }
+  setSkin(id) {
+    const k = SKINS[id] || SKINS.meridian, u = this.skinU; this.skinId = id; u.uSkin.value = k[0]; u.uBody.value.set(k[1]); u.uTrim.value.set(k[2]);
+    if (!this.top) return; const g = topperGeo(id), geo = this.top.geo; // swap the topper shape in place
+    for (const a of ['position', 'normal', 'tone']) geo.setAttribute(a, g.attributes[a]); geo.index = null; geo.setDrawRange(0, g.attributes.position.count);
+  }
   setOrb(id) {
     const g = faceted((ORB_SHAPES[id] || ORB_SHAPES.orb)());
     for (const k in this.core.geo.attributes) if (!this.core.a[k]) this.core.geo.deleteAttribute(k);
@@ -237,7 +284,8 @@ export class Entities {
   update(sim, time, lens = null) { // lens: hide whatever would fly through a camera standing on the road
     const inLens = (x, y0, z, hw, len) => lens && Math.abs(x - lens.x) < hw + 2.2 && Math.abs(z - len / 2 - lens.z) < len / 2 + 2.6 && y0 < lens.y + 1.4;
     const { solid, field, mover, mark, core, halo, ball } = this, y = this.y;
-    for (const i of [solid, field, mover, mark, core, halo, ball, this.cage, ...this.pow]) i.reset();
+    const top = this.top;
+    for (const i of [solid, field, mover, mark, core, halo, ball, top, this.cage, ...this.pow]) i.reset();
     const put = (inst, x, yy, z, w, a, b, c, kind) => { const i = inst.next(); if (i >= 0) { inst.set('iPos', i, x, yy, z, w); inst.set('iSize', i, a, b, c, kind); } };
     for (const o of sim.gen.obstacles) {
       if (o.dead) continue;
@@ -266,6 +314,7 @@ export class Entities {
         put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, 1);
       } else {
         if (h > 0.02) put(solid, x, y.y0, z, 0, w, h, o.len, o.type === 'popup' || o.type === 'drop' ? 1 : o.type === 'wall' || o.type === 'crusher' ? 2 : 0);
+        if (h > 0.3 && o.type !== 'wall') { const i = top.next(), k = Math.min(w, 2.4) * 0.5; if (i >= 0) { top.set('iPos', i, x, y.y1 - 0.02, z - o.len / 2, 0); top.set('iSize', i, k * 1.9, k * 1.5, Math.min(k * 1.9, o.len * 1.1), 0); } }
         if (h > 0.4) put(mark, x, 0, z - o.len / 2, 1, 4.2, 1, o.len + 4.5, 0);
       }
       // Telegraph where a moving hazard will actually be.
@@ -287,6 +336,6 @@ export class Entities {
       if (i >= 0) inst.set('iPos', i, w.x, w.y + bob, -ds, w.id);
       if (j >= 0) { this.cage.set('iPos', j, w.x, w.y + bob, -ds, 3.4); this.cage.set('iCol', j, c.r, c.g, c.b, 0); }
     }
-    for (const i of [solid, field, mover, mark, core, halo, ball, this.cage, ...this.pow]) i.commit();
+    for (const i of [solid, field, mover, mark, core, halo, ball, top, this.cage, ...this.pow]) i.commit();
   }
 }
