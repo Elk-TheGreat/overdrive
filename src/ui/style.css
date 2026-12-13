@@ -228,3 +228,10 @@ textarea.gcode{width:100%;height:4.5em;resize:none;background:#05040dcc;color:#b
 .gscroll{max-height:38vh}.gh{display:grid;grid-template-columns:1fr auto;width:100%;text-align:left;padding:.5em .9em;margin-bottom:.3em}.gh span{grid-row:2;font-size:.85em;opacity:.75}.gh i{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-family:var(--px);color:var(--cy)}
 .modes{flex-wrap:nowrap}.modes .mode{padding:.5em .62em .55em;letter-spacing:.05em}
 .circ span{font-size:.55em;letter-spacing:.08em;opacity:.6;margin-left:.6em}.remixc{grid-column:1/-1;background:linear-gradient(90deg,#ff5fd222,#38d8ff22)}
+.alllv{display:inline-block;margin-left:.8em;padding:.15em .7em;border:1px solid #ffffff40;font-size:.9em;color:var(--cy)}
+/* OVERDRIVE READY: a charged glow around the screen and a callout over the craft */
+#hud::after{content:'';position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;box-shadow:inset 0 0 6vh 1vh var(--cy),inset 0 0 1.2vh .2vh #fff}
+#hud.odready::after{opacity:.55;animation:odedge 1.1s ease-in-out infinite}body.calm #hud.odready::after{animation:none;opacity:.35}
+@keyframes odedge{50%{opacity:.18}}
+.pop.odready b{font-size:2.2em;color:#fff;text-shadow:0 0 .4em var(--cy),0 0 1em var(--cy)}.pop.odready span{font-size:1.2em;color:var(--cy);letter-spacing:.2em}
+.pop.odready{animation-duration:1.5s}

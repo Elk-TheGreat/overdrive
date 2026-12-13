@@ -86,7 +86,7 @@ class Game {
   hudOn(on) { $('hud').classList.toggle('show', on); }
   play() {
     const d = this.save.data, id = d.mode;
-    if (id === 'levels') { this.level = null; this.go('levels'); return; }
+    if (id === 'levels') { this.playLevel(this.prog.nextLevel(d.levelDiff || 'medium')); return; } // picks itself; ALL LEVELS lists them
     if (id === 'daily') { const t = this.daily(); this.endless('daily', null, t.seed, d.equipped.env, d.ghosts[`D${t.key}`]); return; }
     if (id === 'weekly') { const t = this.weekly(); this.endless('weekly', null, t.seed, t.world, d.ghosts[`W${t.key}`]); return; }
     this.endless(id, HAS_DIFF.includes(id) ? d.levelDiff : null, (Math.random() * 2 ** 31) | 0, d.equipped.env, null);
@@ -273,6 +273,7 @@ class Game {
         case 'orb': if (e.prism) h.pop('PRISM', `+${fmt(e.pts)}`, sx, sy, 'prism'); break;
         case 'near': h.pop(e.streak > 1 ? `NEAR MISS x${e.streak}` : 'NEAR MISS', `+${fmt(e.pts)}`, sx + e.side * innerWidth * 0.06, sy, 'near'); break;
         case 'mult': if (e.up) h.bump('mult'); break;
+        case 'ready': if (!sim.mode.zen) h.pop('OVERDRIVE READY', this.input.pad ? 'PRESS X' : 'PRESS E', innerWidth / 2, innerHeight * 0.62, 'odready'); this.input.rumble(0.4, 140); break;
         case 'perfect': h.pop('PERFECT', `+${fmt(e.pts)}`, innerWidth / 2, innerHeight * (h.bannerOn() ? 0.44 : 0.3), 'perfect'); break;
         case 'bossIn': h.banner('WARNING', `${e.boss.name} APPROACHING`, 'boss', '#ff3b5c'); break;
         case 'strike': h.struck(); break;

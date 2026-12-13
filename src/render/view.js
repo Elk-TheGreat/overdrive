@@ -162,15 +162,24 @@ export class View {
     this.env.update(raw, { od, odPal: this.odStyle.pal, speed: U.uSpeed.value, playerX: p.x, curve: mode === 'garage' ? 0.2 : 1, bend: 1 + heat * 0.9 + this.stretchK * 0.3 });
     let tw = null; if (game0) for (const ph of sim.gen.phrases) if (ph.twist && ph.twist.b > sim.dist - 5 && ph.twist.a - sim.dist < 700) { tw = ph.twist; break; }
     U.uTwist.value.set(tw ? tw.a - sim.dist : 0, tw ? tw.b - sim.dist : 1, tw ? tw.turns * Math.PI * 2 : 0, heat * 0.0008 * Math.sin(this.time * 0.31) * Math.min(1, o.shake * 2 + 0.3));
+    // terrain shifts: each world rolls in its own way; levels roll harder as they heat up, endless runs as they go on
+    const hillK = game0 ? (sim.mode.length ? 0.45 + 0.55 * heat : Math.min(1, 0.3 + sim.dist / 4000)) * (sim.mode.zen ? 0.6 : 1) : 0.35;
+    U.uHill.value = damp(U.uHill.value, (HILLS[this.env.id] ?? 3) * hillK, 1.2, raw);
     if (this.ents.skinId !== this.env.id) this.ents.setSkin(this.env.id);
     U.uLevel.value = heat;
     this.ents.update(sim, this.time, mode === 'garage' ? this.cam.position : null); this.portals.update(mode === 'game' ? sim.portal : null, sim.dist, look, sim.portalSide);
-    this.ship.update(dt, sim, { time: this.time, visible: !this.dead }); this.ghost.update(game0 && this.ghostState ? this.ghostState : null, sim, this.time);
+    this.ship.update(dt, sim, { time: this.time, visible: !this.dead, weather: WEATHER[this.env.id] || W0 }); this.ghost.update(game0 && this.ghostState ? this.ghostState : null, sim, this.time);
     this.bossPos = this.boss.update(dt, sim, p); this.warp.update(dt, sim, this.ship.group, this.odStyle.pal);
 
     // continuous emission: slide sparks, overdrive embers
     if (!this.dead && dt > 0) {
       if (p.slide > 0 && Math.random() < dt * 70) this.parts.burst(2, { x: p.x, y: 0.1, z: 0.9, w: 1.1, speed: 2.5, back: 12, up: 4, life: 0.35, colors: [WHITE, U.uA.value.clone()], size: 0.3, gain: 2, scroll: 0.3, gravity: -18 });
+      const kk = KICK[this.env.id]; // the ground the craft is skimming
+      if (kk && p.ground && game0 && Math.random() < dt * kk[1] * (0.4 + U.uSpeed.value)) this.parts.burst(1, { x: p.x, y: 0.06, z: 1.1, w: 1.3, speed: 2.5, back: 10, up: kk[2], life: kk[5], colors: kk[0], size: kk[4], gain: kk[6], scroll: 0.5, gravity: kk[3] });
+      const dmg = this.ship.damage || 0; // smoke and sparks while damaged
+      if (dmg > 0.2 && game0 && Math.random() < dt * 40 * dmg) this.parts.burst(1, { x: p.x + (Math.random() - 0.5) * 0.6, y: p.y + 0.45, z: 0.9, w: 0.3, speed: 1.2, back: 6, up: 2.5, life: 1, colors: SMOKE, size: 0.9, gain: 0.6, scroll: 0.6, gravity: 1.5 });
+      if (dmg > 0.2 && game0 && Math.random() < dt * 14 * dmg) this.parts.burst(2, { x: p.x, y: p.y + 0.35, z: 0.6, w: 0.8, speed: 4, back: 6, up: 3, life: 0.35, colors: SPARK, size: 0.18, gain: 2.4, scroll: 0.3, gravity: -16 });
+      if (game0 && this.ship.fxU.uReady.value > 0.5 && Math.random() < dt * 22) this.parts.burst(1, { x: p.x, y: p.y + 0.35, z: 0.2, w: 1.6, h: 0.5, d: 1.6, speed: 1.5, life: 0.4, colors: [this.odStyle.pal.a, WHITE], size: 0.22, gain: 2.4, scroll: 0.15 }); // charge crackle
       if (od > 0.4 && Math.random() < dt * 90) this.parts.burst(2, { x: p.x, y: p.y + 0.5, z: 1.2, w: 1.8, h: 0.5, speed: 3, back: 18, life: 0.5, colors: [this.odStyle.pal.a, WHITE], size: 0.4, gain: 2, shape: this.fxShape === SHAPE.ring ? 0 : this.fxShape, scroll: 0.2 });
     }
     this.parts.flush();
@@ -238,4 +247,20 @@ export class View {
     this.portals.show(false); this.env.set(id); this.boss.off();
   }
 }
+const v3 = (a, b, c) => new THREE.Vector3(a, b, c), W0 = v3(0, 0, 0);
+// what each world does to the hull: [wet, frost, heat]
+const WEATHER = { coast: v3(0.45, 0, 0), reef: v3(0.8, 0, 0), storm: v3(1, 0, 0), swamp: v3(0.7, 0, 0), cloud: v3(0.35, 0.15, 0), frost: v3(0.15, 1, 0), lunar: v3(0, 0.2, 0), caldera: v3(0, 0, 1), rust: v3(0, 0, 0.45), dune: v3(0, 0, 0.3), savanna: v3(0, 0, 0.25), haunt: v3(0.2, 0.1, 0) };
+// what the craft throws up from each world's ground: [colours, rate a second, rise, gravity, size, life, brightness]
+const KICK = {
+  meridian: [['#19e3ff', '#ff2f9a'], 10, 2, -8, 0.18, 0.4, 1.6], coast: [['#bff6ff', '#ffffff'], 45, 5, -14, 0.26, 0.45, 1.1], reef: [['#7ffff0', '#e0ffff'], 30, 3, 6, 0.22, 0.8, 1.1],
+  dune: [['#e8b25c', '#ffd9a0'], 50, 3, -4, 0.5, 0.8, 0.55], frost: [['#ffffff', '#cfe9ff'], 50, 4, -6, 0.35, 0.7, 0.9], candy: [['#ff7ad9', '#8dffb0', '#ffe14a', '#7fd8ff'], 28, 6, -18, 0.22, 0.5, 1.4],
+  haunt: [['#9be36b', '#d0ffd0'], 14, 2, 3, 0.6, 1.1, 0.7], caldera: [['#ff7a2a', '#ffd24a'], 32, 6, 4, 0.22, 0.7, 2], canopy: [['#b6e04a', '#5fbf3a'], 12, 3, -3, 0.4, 1.2, 0.8],
+  cloud: [['#ffffff', '#e6f6ff'], 30, 2, 0, 0.7, 0.7, 0.45], lunar: [['#c9d4ff', '#ffffff'], 26, 5, -2, 0.35, 1.3, 0.7], sakura: [['#ff9ec8', '#ffd6e8'], 14, 3, -2, 0.4, 1.4, 0.9],
+  rust: [['#ff9a3c', '#ffe0a0'], 32, 5, -22, 0.18, 0.4, 2], hexcore: [['#7d6bff', '#c8c0ff'], 20, 4, 0, 0.2, 0.4, 2], prism: [['#b98cff', '#9ff0ff', '#ffffff'], 20, 4, -2, 0.25, 0.6, 1.8],
+  blackline: [['#ffffff'], 18, 3, 0, 0.18, 0.35, 2], storm: [['#cfe6ff', '#ffffff'], 50, 5, -18, 0.2, 0.35, 1.1], savanna: [['#ff8a3a', '#e8b25c'], 38, 3, -4, 0.45, 0.8, 0.55],
+  vapor: [['#ff9ee8', '#9ff0ff'], 20, 3, -1, 0.25, 0.8, 1.4], swamp: [['#9dff3a', '#d8ff9a'], 32, 4, -12, 0.3, 0.5, 1.1],
+};
+for (const k in KICK) KICK[k][0] = KICK[k][0].map((c) => new THREE.Color(c));
+const SMOKE = [new THREE.Color('#5a5460'), new THREE.Color('#8a8490')], SPARK = [new THREE.Color('#ffd27a'), new THREE.Color('#ff7a2a')];
+const HILLS = { meridian: 2, coast: 3.5, reef: 4, dune: 8, frost: 6, candy: 5, haunt: 4, caldera: 6, canopy: 5, cloud: 7, lunar: 4.5, sakura: 4, rust: 3, hexcore: 0.5, prism: 4, blackline: 2, storm: 5, savanna: 6.5, vapor: 3, swamp: 3 };
 const pT = new THREE.Vector3(), pM = new THREE.Vector3(), pG = new THREE.Vector3(), lM = new THREE.Vector3(), lG = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();

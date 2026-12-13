@@ -46,6 +46,7 @@ const SHAPES = {
   R: { type: 'roller', y0: 0, y1: 2.6, len: 2.4, roll: 1 },
   W: { type: 'pendulum', y0: 0.15, y1: 3.0, len: 2.2 },
   Z: { type: 'laser', y0: 0, y1: 0.9, len: 0.4 },
+  S: { type: 'strike', y0: 0, y1: 3.4, len: 2.4, shift: 16 }, // a boss's beam: it locks onto your lane, flashes it red, then slams down
 };
 const MERGE = 'LHJKGZ';
 
@@ -197,6 +198,7 @@ export class Generator {
       else if (c === 'R') { o.settle0 = 0; o.settle1 = v * 1.5; } // only for the warning; the roll is drawn, the box never moves
       else if (c === 'W') { o.amp = r.range(3, 5) * (r.chance(0.5) ? 1 : -1); o.freq = (Math.PI * 2) / (v * r.range(1.4, 1.8)); o.settle0 = v * 0.48; o.settle1 = v * 1.1; }
       else if (c === 'Z') { o.slideIn = (Math.sign(o.x) || (r.chance(0.5) ? 1 : -1)) * 11; o.settle0 = v * 0.6; o.settle1 = v * 1.2; }
+      else if (c === 'S') { o.settle0 = v * 0.8; o.settle1 = v * 1.3; }
       else if (c === 'J' || c === 'K') { o.settle0 = v * 0.72; o.settle1 = v * 1.15; }
       i = j;
     }
@@ -283,11 +285,19 @@ export class Generator {
     const B = BOSSES[kind], ph = this.phrase; ph.boss = { kind, strikes: 0 };
     this.reward(2.4, this.prev.lane);
     for (let wave = 0; wave < 3; wave++) {
+      this.strikes(wave ? 2 : 1); // each wave opens with the boss firing at the lane you are in
       for (let i = 0; i < 1 + wave + (wave && !this.mode.length ? 1 : 0); i++) this[B.attacks[(i + wave) % B.attacks.length]](2); // shorter on a fixed course, so it always ends before the finish
       for (let i = 0; i < 4; i++) { this.hop(this.step(1, i ? 1 : 0), 0.7); this.orb(this.prev.end, laneX(this.prev.lane), 0.95, false, true); ph.boss.strikes++; }
     }
     ph.boss.hp = Math.ceil(ph.boss.strikes * 0.7);
     this.end();
+  }
+  strikes(n) { // the beam lands in the lane you were in; the path moves one lane over
+    for (let i = 0; i < n; i++) {
+      const from = this.prev.lane, l = from === 0 ? 1 : from === LANES - 1 ? LANES - 2 : from + (this.rng.chance(0.5) ? 1 : -1), c = Array(LANES).fill('.');
+      c[from] = 'S'; const k = from + (from - l); if (this.d > 0.45 && k >= 0 && k < LANES && this.rng.chance(0.45)) c[k] = 'S';
+      this.row(c, l, { scale: 1.2 });
+    }
   }
   rollers(n) {
     for (let i = 0; i < n; i++) { const l = this.step(2), c = this.cells(1 + Math.floor(this.d * 1.8), l, 'R'); if (this.d > 0.4) for (let k = 0; k < LANES; k++) if (k !== l && c[k] === '.' && this.rng.chance(0.3)) c[k] = 'B'; this.row(c, l, { scale: 1.05 }); }

@@ -5,7 +5,7 @@ export const U = {
   uTime: { value: 0 }, uDist: { value: 0 }, uCurve: { value: new THREE.Vector2() },
   uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() },
   uFog: { value: new THREE.Color() },
-  uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 }, uCalm: { value: 0 }, uCB: { value: 0 },
+  uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uHill: { value: 0 }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 }, uCalm: { value: 0 }, uCB: { value: 0 },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
 };
 
@@ -18,7 +18,8 @@ export const COMMON = /* glsl */ `
     return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x), mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x), f.y); }
 `;
 const VERT = /* glsl */ `
-  uniform vec2 uCurve; uniform float uMirror; uniform vec4 uTwist;
+  uniform vec2 uCurve; uniform float uMirror, uHill; uniform vec4 uTwist;
+  float hill(float s){ return sin(s*.0151)*.6 + sin(s*.0237 + 1.3)*.4; }
   varying float vDepth;
   // The world bends away from the player; at z = 0 the bend is zero, so collisions stay exact.
   // uTwist: a corkscrew between depths x and y turning z radians, plus a gentle sway of w radians a metre.
@@ -27,8 +28,13 @@ const VERT = /* glsl */ `
     w.y *= uMirror;
     float d = max(0., -w.z); vDepth = d;
     float L = max(1., uTwist.y - uTwist.x), an = uTwist.z*(smoothstep(0., 1., (d - uTwist.x)/L) - smoothstep(0., 1., -uTwist.x/L)) + uTwist.w*d;
+    // The corkscrew carries the road and everything on it; its pull fades with distance from the road, so the
+    // ground beside it bends into a vortex and the far scenery stays where it is.
+    an *= 1. - smoothstep(6.5, 26., length(w.xy - vec2(0., .6)));
     if(an != 0.){ float c = cos(an), s = sin(an); w.xy = mat2(c, s, -s, c)*w.xy; }
     w.xy += uCurve * d * d;
+    // Terrain shifts: the land ahead rolls in hills and dips, flattening out before it reaches you.
+    w.y += uHill*(hill(uDist + d) - hill(uDist))*smoothstep(0., 45., d);
     return projectionMatrix * viewMatrix * vec4(w, 1.);
   }
 `;

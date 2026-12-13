@@ -49,6 +49,32 @@ const TOPPERS = {
   vapor: () => [T(box3(0.45, 0.2, 0.45), 0, 0, 0.1), T(cyl(0.12, 0.14, 0.25, 8), 0, 0, 0.32), T(ball(0.3, 2).scale(0.9, 1.1, 1), 0, 0, 0.7), T(box3(0.5, 0.08, 0.06), 4, 0, 0.72, 0.28), T(new THREE.SphereGeometry(0.31, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2.4), 1, 0, 0.75, -0.03)],
   swamp: () => [T(cyl(0.32, 0.32, 0.7, 12), 0, 0, 0.35), T(new THREE.TorusGeometry(0.32, 0.03, 4, 14), 1, 0, 0.2, 0, Math.PI / 2), T(new THREE.TorusGeometry(0.32, 0.03, 4, 14), 1, 0, 0.55, 0, Math.PI / 2), T(new THREE.SphereGeometry(0.3, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.35, 1), 2, 0, 0.7), T(cone(0.07, 0.45, 6), 2, 0.2, 0.35, 0.3, Math.PI)],
 };
+// A footing where each solid hazard meets the ground: one unit wide and deep, low, scaled to the hazard's footprint.
+const flat = (r, h) => new THREE.SphereGeometry(r, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, h / r, 1), disc = (r) => new THREE.CylinderGeometry(r, r, 0.02, 16);
+const around = (n, f) => Array.from({ length: n }, (_, i) => f(i, (i / n) * Math.PI * 2));
+const FOOTS = {
+  meridian: () => [T(box3(1.08, 0.02, 0.06), 2, 0, 0.01, 0.52), T(box3(1.08, 0.02, 0.06), 2, 0, 0.01, -0.52)],
+  coast: () => around(7, (i, a) => T(flat(0.16 + (i % 3) * 0.05, 0.07), 3, Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55)),
+  reef: () => [...around(5, (i, a) => T(cone(0.07, 0.35 + (i % 2) * 0.2, 5), 1, Math.cos(a) * 0.58, 0.15, Math.sin(a) * 0.58)), ...around(4, (i, a) => T(ball(0.05, 0), 2, Math.cos(a + 0.5) * 0.5, 0.5 + i * 0.25, Math.sin(a + 0.5) * 0.5))],
+  dune: () => [T(flat(0.62, 0.32).scale(1, 1, 0.6), 0, -0.3, 0, 0.15), T(flat(0.5, 0.22).scale(1, 1, 0.7), 0, 0.35, 0, -0.2)],
+  frost: () => [T(flat(0.6, 0.35).scale(1, 1, 0.7), 3, -0.2, 0, 0.3), T(flat(0.45, 0.25), 3, 0.4, 0, -0.25), T(flat(0.3, 0.18), 3, -0.45, 0, -0.4)],
+  candy: () => around(14, (i, a) => T(box3(0.12, 0.04, 0.04), i % 2 ? 1 : 2, Math.cos(a * 3.1) * (0.35 + (i % 4) * 0.08), 0.02, Math.sin(a * 2.3) * 0.6, 0, a)),
+  haunt: () => [T(new THREE.TorusGeometry(0.62, 0.05, 4, 18), 2, 0, 0.03, 0, Math.PI / 2), ...around(5, (i, a) => T(box3(0.16, 0.1 + (i % 2) * 0.08, 0.14), 0, Math.cos(a) * 0.62, 0.05, Math.sin(a) * 0.62, a, 0))],
+  caldera: () => [T(disc(0.7).scale(1, 1, 0.75), 2, 0, 0.01), ...around(6, (i, a) => T(cone(0.1, 0.22, 5), 0, Math.cos(a) * 0.68, 0.1, Math.sin(a) * 0.52))],
+  canopy: () => around(5, (i, a) => T(new THREE.TorusGeometry(0.3, 0.035, 4, 8, Math.PI), 1, Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5, 0, 0).rotateY(a)),
+  cloud: () => around(6, (i, a) => T(ball(0.2 + (i % 2) * 0.08, 1), 3, Math.cos(a) * 0.55, 0.05, Math.sin(a) * 0.55)),
+  lunar: () => [T(new THREE.TorusGeometry(0.66, 0.08, 4, 20), 0, 0, 0.02, 0, Math.PI / 2), ...around(4, (i, a) => T(ball(0.07, 0), 0, Math.cos(a + 1) * 0.8, 0.03, Math.sin(a + 1) * 0.8))],
+  sakura: () => around(12, (i, a) => T(flat(0.07, 0.015).scale(1.6, 1, 1), i % 3 ? 3 : 1, Math.cos(a * 2.7) * (0.3 + (i % 3) * 0.13), 0.01, Math.sin(a * 1.9) * 0.6)),
+  rust: () => [T(box3(0.4, 0.06, 0.25), 4, -0.45, 0.08, 0.35, 0, 0.3), T(box3(0.3, 0.05, 0.3), 0, 0.5, 0.06, -0.3, 0, -0.25), T(cyl(0.06, 0.06, 0.5, 6), 0, 0.3, 0.05, 0.5, 0, Math.PI / 2)],
+  hexcore: () => [T(new THREE.TorusGeometry(0.62, 0.03, 4, 6), 2, 0, 0.02, 0, Math.PI / 2), T(new THREE.TorusGeometry(0.45, 0.025, 4, 6), 2, 0, 0.02, 0, Math.PI / 2)],
+  prism: () => around(5, (i, a) => T(new THREE.OctahedronGeometry(0.12).scale(0.7, 2.4, 0.7), 2, Math.cos(a) * 0.62, 0.15, Math.sin(a) * 0.62, 0.3 * Math.cos(a), 0.3 * Math.sin(a))),
+  blackline: () => [T(box3(1.12, 0.01, 0.02), 3, 0, 0.005, 0.56), T(box3(1.12, 0.01, 0.02), 3, 0, 0.005, -0.56), T(box3(0.02, 0.01, 1.12), 3, 0.56, 0.005), T(box3(0.02, 0.01, 1.12), 3, -0.56, 0.005)],
+  storm: () => [T(disc(0.75).scale(1, 1, 0.8), 4, 0, 0.01), T(new THREE.TorusGeometry(0.7, 0.02, 4, 20), 2, 0, 0.02, 0, Math.PI / 2)],
+  savanna: () => around(6, (i, a) => T(cone(0.09, 0.35 + (i % 3) * 0.12, 4), 1, Math.cos(a) * 0.6, 0.15, Math.sin(a) * 0.6, 0.2 * Math.sin(a), 0.2 * Math.cos(a))),
+  vapor: () => [T(box3(1.12, 0.12, 1.12), 3, 0, 0.06), T(box3(1.16, 0.04, 1.16), 1, 0, 0.12)],
+  swamp: () => [T(disc(0.72).scale(1, 1, 0.8), 2, 0, 0.01), ...around(3, (i, a) => T(flat(0.08, 0.06), 2, Math.cos(a) * 0.45, 0.02, Math.sin(a) * 0.4))],
+};
+const footGeo = (id) => { const g = mergeGeometries((FOOTS[id] || FOOTS.meridian)()); g.computeVertexNormals(); return g; };
 const topperGeo = (id) => { const g = mergeGeometries((TOPPERS[id] || TOPPERS.meridian)()); g.computeVertexNormals(); return g; };
 const HAZ = /* glsl */ `
   const vec3 HOT = vec3(1.,.05,.30), JUMPC = vec3(.02,.80,1.), SLIDEC = vec3(.50,.16,1.);
@@ -148,13 +174,17 @@ export class Entities {
       transparent: true, depthWrite: false, side: THREE.DoubleSide, vs: BOX_VS,
       fs: HAZ + /* glsl */ `varying vec3 vP, vS, vN; varying float vKind;
         void main(){
+          if(vKind > 6.5){ // a boss's strike: a burning column from the sky
+            vec3 p = vP; float r = length(p.xz*2.), core = exp(-r*r*7.), sh = .7 + .3*sin(uTime*40. + vP.y*20.);
+            vec3 c = mix(vec3(1.,.08,.05), vec3(1.,.85,.7), core)*(1.2 + core*2.)*sh; float a = (core*.9 + .35)*smoothstep(.5,.1,p.y);
+            gl_FragColor = vec4(fog(c, 380.), clamp(a, 0., 1.)); return; }
           bool low = vKind < 3.5; vec3 p = clamp(vP, -.5, .5)*vS, n = abs(vN); vec3 base = low ? JUMPC : SLIDEC;
           float y = p.y + vS.y*.5, top = vS.y - y, aa = .02 + vDepth*.0012, side = vS.x*.5 - abs(p.x);
           float live = low ? top : y;                                         // the edge you must clear
           float rail = smoothstep(.07+aa,.02,live), a = .0; vec3 c = vec3(0.);
           if(n.z > .5){
             float cx = abs(fract(p.x/1.1)-.5)*1.1, dir = low ? -1. : 1.;
-            float chev = fract(y*1.05 + dir*cx*1.0 + dir*uTime*1.7*1.);
+            float chev = fract(y*1.05 - dir*cx + dir*uTime*1.7); // chevrons point the way to go: up over a barrier, down under a gate
             float mark = mix(.34, smoothstep(.22,.3,chev)*smoothstep(.58,.5,chev), near(45., 130.));
             float fade = low ? 1. : smoothstep(2.6,.1,y);
             a = mark*.8*fade + .42 + exp(-live*3.)*.35;
@@ -202,14 +232,18 @@ export class Entities {
           gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); }`,
     });
     // Floor markers: light spill under hazards (0-2) and landing-zone warnings (5).
-    this.mark = new Instances(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), attrs, 240);
+    this.mark = new Instances(new THREE.PlaneGeometry(1, 1, 1, 24).rotateX(-Math.PI / 2), attrs, 240); // split along its length so long marks follow the road over hills and bends
     addMesh(scene, this.mark.geo, { uniforms: this.skinU,
       ...ADD,
       vs: /* glsl */ `attribute vec4 iPos, iSize; varying vec2 vP, vS; varying vec2 vK;
         void main(){ vP = position.xz*iSize.xz; vS = iSize.xz*.5; vK = vec2(iSize.w, iPos.w); gl_Position = place(vec3(iPos.x,.03,iPos.z) + position*vec3(iSize.x,1.,iSize.z)); }`,
       fs: HAZ + /* glsl */ `varying vec2 vP, vS; varying vec2 vK;
         void main(){ vec3 c = vK.x < .5 ? HOT : (vK.x < 1.5 ? JUMPC : (vK.x < 2.5 ? SLIDEC : HOT)); float a;
-          if(vK.x > 5.5){ vec2 q = vP/vS; float ch = step(.5, fract(-vP.y*.5 - abs(vP.x)*.55 + uTime*3.)), e = max(abs(q.x), abs(q.y));
+          if(vK.x > 6.5){ // a boss has locked onto this lane: it flashes red
+            vec2 q = vP/vS; float e = 1. - abs(q.x), blink = .45 + .55*step(.5, fract(uTime*7.)), sweep = step(.6, fract(vP.y*.08 + uTime*2.5));
+            a = (smoothstep(0.,.25,e)*.55 + smoothstep(.12,0.,e)*1.4 + sweep*.25)*blink*vK.y*step(abs(q.y),1.);
+            gl_FragColor = vec4(vec3(1.,.06,.05)*a*exp(-vDepth*vDepth/62500.), 1.); return; }
+          if(vK.x > 5.5){ vec2 q = vP/vS; float ch = step(.5, fract(vP.y*.5 - abs(vP.x)*.55 + uTime*3.)) /* chevrons point and run forward */, e = max(abs(q.x), abs(q.y));
             c = mix(vec3(1.,.78,.15), vec3(.4,1.,.5), .5+.5*sin(uTime*6.)); a = (ch*.9 + smoothstep(.8,.98,e)*1.6)*step(e,1.)*vK.y;
             gl_FragColor = vec4(c*a*exp(-vDepth*vDepth/62500.), 1.); return; }
           if(vK.x < 3.){ vec2 q = vP/vS; a = pow(max(0.,1.-dot(q,q)),2.)*.65; }
@@ -269,9 +303,19 @@ export class Entities {
     this.powC = POWER_IDS.map((k) => new THREE.Color(POWERS[k].tint));
     // Themed toppers
     this.top = new Instances(topperGeo('meridian'), { iPos: 4, iSize: 4 }, 120);
-    addMesh(scene, this.top.geo, { uniforms: this.skinU,
-      vs: /* glsl */ `attribute vec4 iPos, iSize; attribute float tone; varying vec3 vN; varying float vT, vY;
-        void main(){ vN = normal; vT = tone; vY = position.y; gl_Position = place(iPos.xyz + position*iSize.xyz); }`,
+    this.foot = new Instances(footGeo('meridian'), { iPos: 4, iSize: 4 }, 120);
+    for (const inst of [this.top, this.foot]) addMesh(scene, inst.geo, { uniforms: this.skinU,
+      vs: /* glsl */ `uniform float uSkin; attribute vec4 iPos, iSize; attribute float tone; varying vec3 vN; varying float vT, vY;
+        void main(){ vN = normal; vT = tone; vY = position.y; vec3 p = position; float t = uTime + iPos.x*.7 + iPos.z*.13, k = iPos.w;
+          // each world's toppers move in their own way (k = 1 for toppers, 0 for footings)
+          if(k > .5){
+            if(abs(uSkin - 5.) < .5){ float j = sin(t*7.); p.xz *= 1. + .1*j; p.y *= 1. - .12*j; }                                  // jelly
+            else if(abs(uSkin - 6.) < .5) p.y += .15 + .12*sin(t*2.2);                                                                // a ghostly float
+            else if(abs(uSkin - 9.) < .5 || abs(uSkin - 2.) < .5) p.y += .08*sin(t*1.7);                                            // bobbing
+            else if(abs(uSkin - 14.) < .5 || abs(uSkin - 13.) < .5 || abs(uSkin - 10.) < .5){ float a = t*.9, c = cos(a), s = sin(a); p.xz = mat2(c,s,-s,c)*p.xz; } // turning
+            else if(abs(uSkin - 8.) < .5 || abs(uSkin - 17.) < .5) p.x += p.y*.08*sin(t*1.3);                                       // swaying in the wind
+          }
+          gl_Position = place(iPos.xyz + p*iSize.xyz); }`,
       fs: HAZ + /* glsl */ `varying vec3 vN; varying float vT, vY;
         void main(){ vec3 n = normalize(vN); float l = .45 + .55*max(0., dot(n, normalize(vec3(.3,.9,.5)))), nr = near(30., 200.);
           vec3 base = vT < .5 ? uBody : vT < 1.5 ? uTrim : vT < 2.5 ? uTrim : vT < 3.5 ? vec3(.95) : vec3(.03,.03,.04);
@@ -282,8 +326,8 @@ export class Entities {
   }
   setSkin(id) {
     const k = SKINS[id] || SKINS.meridian, u = this.skinU; this.skinId = id; u.uSkin.value = k[0]; u.uBody.value.set(k[1]); u.uTrim.value.set(k[2]);
-    if (!this.top) return; const g = topperGeo(id), geo = this.top.geo; // swap the topper shape in place
-    for (const a of ['position', 'normal', 'tone']) geo.setAttribute(a, g.attributes[a]); geo.index = null; geo.setDrawRange(0, g.attributes.position.count);
+    if (!this.top) return; // swap the topper and footing shapes in place
+    for (const [inst, g] of [[this.top, topperGeo(id)], [this.foot, footGeo(id)]]) { const geo = inst.geo; for (const a of ['position', 'normal', 'tone']) geo.setAttribute(a, g.attributes[a]); geo.index = null; geo.setDrawRange(0, g.attributes.position.count); }
   }
   setOrb(id) {
     const g = faceted((ORB_SHAPES[id] || ORB_SHAPES.orb)());
@@ -296,7 +340,8 @@ export class Entities {
     const inLens = (x, y0, z, hw, len) => lens && Math.abs(x - lens.x) < hw + 2.2 && Math.abs(z - len / 2 - lens.z) < len / 2 + 2.6 && y0 < lens.y + 1.4;
     const { solid, field, mover, mark, core, halo, ball } = this, y = this.y;
     const top = this.top;
-    for (const i of [solid, field, mover, mark, core, halo, ball, top, this.cage, ...this.pow]) i.reset();
+    const foot = this.foot;
+    for (const i of [solid, field, mover, mark, core, halo, ball, top, foot, this.cage, ...this.pow]) i.reset();
     const put = (inst, x, yy, z, w, a, b, c, kind) => { const i = inst.next(); if (i >= 0) { inst.set('iPos', i, x, yy, z, w); inst.set('iSize', i, a, b, c, kind); } };
     for (const o of sim.gen.obstacles) {
       if (o.dead) continue;
@@ -319,13 +364,19 @@ export class Entities {
       } else if (o.type === 'laser') {
         put(field, x, y.y0, z, 0, w, h, o.len, 3); put(field, x, 0.45, z, 0, w, 0.08, 0.08, 3); // a jump field with a bright beam through it
         put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, 1);
+      } else if (o.type === 'strike') {
+        put(field, x, y.y0, z, 0, w * 0.7, 30, o.len, 7); // the beam, falling until it lands
+        const lock = Math.min(1, Math.max(0, (o.settle1 * 2 - ds) / (o.settle1 * 0.35))), lr = Math.min(Math.max(ds, 0), 80);
+        if (lr > 1 && lock > 0) put(mark, x, 0, -ds + lr / 2, lock, w * 1.02, 1, lr, 7); // the lane between you and it flashes red
+        put(mark, x, 0, z - o.len / 2, 1, w * 1.3, 1, o.len + 3, 0);
       } else if (o.type === 'pit') {
         put(solid, x, 0, z, 0, w, 0.05, o.len, 6);
         put(field, x, 0, z, 0, w, 0.42, 0.12, 3); put(field, x, 0, z - o.len + 0.12, 0, w, 0.7, 0.12, 3); // light curtains on both edges
         put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, 1);
       } else {
         if (h > 0.02) put(solid, x, y.y0, z, 0, w, h, o.len, o.type === 'popup' || o.type === 'drop' ? 1 : o.type === 'wall' || o.type === 'crusher' ? 2 : 0);
-        if (h > 0.3 && o.type !== 'wall') { const i = top.next(), k = Math.min(w, 2.4) * 0.5; if (i >= 0) { top.set('iPos', i, x, y.y1 - 0.02, z - o.len / 2, 0); top.set('iSize', i, k * 1.9, k * 1.5, Math.min(k * 1.9, o.len * 1.1), 0); } }
+        if (h > 0.3 && y.y0 < 0.3 && o.type !== 'wall') { const i = foot.next(); if (i >= 0) { foot.set('iPos', i, x, 0, z - o.len / 2, 0); foot.set('iSize', i, w * 1.08, 1, o.len + 0.9, 0); } }
+        if (h > 0.3 && o.type !== 'wall') { const i = top.next(), k = Math.min(w, 2.4) * 0.5; if (i >= 0) { top.set('iPos', i, x, y.y1 - 0.02, z - o.len / 2, 1); top.set('iSize', i, k * 1.9, k * 1.5, Math.min(k * 1.9, o.len * 1.1), 0); } }
         if (h > 0.4) put(mark, x, 0, z - o.len / 2, 1, 4.2, 1, o.len + 4.5, 0);
       }
       // Telegraph where a moving hazard will actually be.

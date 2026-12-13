@@ -141,6 +141,8 @@ export class Progression {
   }
   levelBest(i, diff) { return { score: this.d.levels[i]?.[diff]?.score || 0, dist: 0 }; }
   levelOpen(i) { return i === 0 || DIFF_ORDER.some((k) => this.d.levels[i - 1]?.[k]?.stars?.[0]); }
+  // The level PLAY starts: the first open one you have not finished on this difficulty, or the last one if all are done.
+  nextLevel(diff) { const n = LEVELS.findIndex((_, i) => this.levelOpen(i) && !this.d.levels[i]?.[diff]?.stars?.[0]); return n >= 0 ? n : LEVELS.length - 1; }
   levelsDone() { return LEVELS.filter((_, i) => DIFF_ORDER.some((k) => this.d.levels[i]?.[k]?.stars?.[0])).length; }
   starCount() { let n = 0; for (const i in this.d.levels) for (const k in this.d.levels[i]) n += this.d.levels[i][k].stars.filter(Boolean).length; return n; }
   bestFor(mode) { return mode === 'daily' ? this.d.daily[dailyKey()] || { score: 0, dist: 0, runs: 0 } : mode === 'weekly' ? this.d.weekly[weekKey()] || { score: 0, dist: 0, runs: 0, medals: 0 } : this.d.best[mode] || { score: 0, dist: 0 }; }

@@ -95,10 +95,10 @@ export class UI {
     const hasD = lv || HAS_DIFF.includes(m), dnote = { easy: 'Slower, roomier, three shields that recharge', medium: 'As designed', hard: `Faster and denser, no shield. ${Math.round(ENDLESS_DIFF.hard.flux * 100 - 100)}% more FLUX` };
     const short = { classic: 'CLASSIC', time: 'TIME ATTACK', zen: 'ZEN', daily: 'DAILY', weekly: 'WEEKLY', levels: 'LEVELS' };
     return `<div class="col"><div class="brand">${logo()}</div>
-      <button class="nav first play" data-act="play"><b>PLAY</b><span>${lv ? 'LEVELS' : MODES[m].name}</span></button>
+      <button class="nav first play" data-act="play"><b>PLAY</b><span>${lv ? (() => { const k = prog.nextLevel(dk); return `LEVEL ${k + 1}  ${LEVELS[k].name}`; })() : MODES[m].name}</span></button>
       <div class="modes">${MENU_MODES.map((k) => `<button class="nav mode ${k === m ? 'on' : ''}" data-act="mode" data-v="${k}">${short[k]}</button>`).join('')}</div>
       <div class="diffs ${hasD ? '' : 'off'}">${hasD ? DIFF_ORDER.map((k) => `<button class="nav dif ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}" style="--c:${DCOL[k]}">${DIFFS[k].name}</button>`).join('') + `<span>${lv ? DIFFS[dk].tag : `${dnote[dk]}.`}</span>` : `<span>${m === 'daily' || m === 'weekly' ? `The ${m === 'daily' ? 'Daily' : 'Weekly'} is the same for everyone: no difficulty, upgrades or craft perks` : 'Zen has no difficulty: nothing can stop you'}</span>`}</div>
-      <div class="mtag">${tag}<br><span>${lv ? `${prog.levelsDone()} of ${LEVELS.length} finished, ${prog.starCount()} of ${LEVELS.length * 9} stars` : best.score ? `${m === 'daily' ? 'Best today' : m === 'weekly' ? `${best.medals ? `${MEDAL_NAMES[best.medals - 1]} medal. ` : ''}Best this week` : 'Your best'} <b>${fmt(best.score)}</b> at ${fmt(best.dist)} m` : 'No score yet. Set the first one.'}</span></div>
+      <div class="mtag">${tag}<br><span>${lv ? `${prog.levelsDone()} of ${LEVELS.length} finished, ${prog.starCount()} of ${LEVELS.length * 9} stars <button class="nav alllv" data-act="levelsOpen">ALL LEVELS</button>` : best.score ? `${m === 'daily' ? 'Best today' : m === 'weekly' ? `${best.medals ? `${MEDAL_NAMES[best.medals - 1]} medal. ` : ''}Best this week` : 'Your best'} <b>${fmt(best.score)}</b> at ${fmt(best.dist)} m` : 'No score yet. Set the first one.'}</span></div>
       <nav class="links"><button class="nav" data-act="garage">GARAGE${n ? `<i>${n} NEW</i>` : ''}</button><button class="nav" data-act="upgrades">UPGRADES<i class="fx">${fmt(this.d.flux || 0)} FLUX</i></button><button class="nav" data-act="stats">STATISTICS</button><button class="nav" data-act="ghosts">GHOSTS</button><button class="nav" data-act="jukebox">JUKEBOX</button><button class="nav" data-act="settingsOpen">SETTINGS</button><button class="nav" data-act="quit">QUIT</button></nav></div>
       <div class="keys"><span><kbd>A</kbd><kbd>D</kbd> move</span><span><kbd>SPACE</kbd> jump</span><span><kbd>SHIFT</kbd> or <kbd>S</kbd> slide</span><span><kbd>E</kbd> OVERDRIVE</span><span>Controllers work too</span></div>
       ${next ? `<div class="target"><div class="lab">NEXT TARGET</div><b>${next.a.name}</b><span>${next.a.desc}${this.reward(next.a)}</span></div>` : ''}`;
@@ -140,7 +140,7 @@ export class UI {
   }
   levels() {
     const { prog } = this.api, dk = this.d.levelDiff || 'medium', L = LEVELS.map((l, i) => ({ ...l, i, open: prog.levelOpen(i), r: this.d.levels[i]?.[dk] }));
-    const focus = this.lastLevel ?? Math.max(0, ...L.filter((l) => l.open).map((l) => l.i));
+    const focus = prog.nextLevel(dk);
     return `<div class="col xwide"><h1>LEVELS</h1>
       <div class="tabs">${DIFF_ORDER.map((k) => `<button class="nav tab ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}">${DIFFS[k].name}</button>`).join('')}<span class="startot">${prog.starCount()} / ${LEVELS.length * 9} <s>&#9733;</s></span></div>
       <p class="note">${DIFFS[dk].tag} Stars: finish, collect 70% of the energy, take no hits.</p>
