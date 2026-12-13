@@ -155,7 +155,14 @@ export class View {
     U.uSpeed.value = damp(U.uSpeed.value, spd, 6, raw);
     const flicker = sim.od > 0 && sim.od < 1.2 ? 0.82 + 0.18 * Math.sin(this.time * 15) : 1;
     U.uOD.value = od * flicker;
-    this.env.update(raw, { od, odPal: this.odStyle.pal, speed: U.uSpeed.value, playerX: p.x, curve: mode === 'garage' ? 0.2 : 1 });
+    // Level heat: later levels bend harder, sway, and thump with the music. The road at the player stays level.
+    const game0 = mode === 'game', heat = game0 ? sim.mode.heat || 0 : 0;
+    this.hyper = damp(this.hyper || 0, game0 && sim.hyper ? 1 : 0, 4, raw); this.stretchK = damp(this.stretchK || 0, game0 && sim.stretch ? 1 : 0, 2, raw);
+    this.env.update(raw, { od, odPal: this.odStyle.pal, speed: U.uSpeed.value, playerX: p.x, curve: mode === 'garage' ? 0.2 : 1, bend: 1 + heat * 0.9 + this.stretchK * 0.3 });
+    let tw = null; if (game0) for (const ph of sim.gen.phrases) if (ph.twist && ph.twist.b > sim.dist - 5 && ph.twist.a - sim.dist < 700) { tw = ph.twist; break; }
+    U.uTwist.value.set(tw ? tw.a - sim.dist : 0, tw ? tw.b - sim.dist : 1, tw ? tw.turns * Math.PI * 2 : 0, heat * 0.0008 * Math.sin(this.time * 0.31) * Math.min(1, o.shake * 2 + 0.3));
+    if (this.ents.skinId !== this.env.id) this.ents.setSkin(this.env.id);
+    U.uLevel.value = heat;
     this.ents.update(sim, this.time, mode === 'garage' ? this.cam.position : null); this.portals.update(mode === 'game' ? sim.portal : null, sim.dist, look, sim.portalSide);
     this.ship.update(dt, sim, { time: this.time, visible: !this.dead });
     this.bossPos = this.boss.update(dt, sim, p); this.warp.update(dt, sim, this.ship.group, this.odStyle.pal);
@@ -194,6 +201,7 @@ export class View {
     cam.rotateZ((-p.vx * 0.0024 + f.kick * 0.035 * o.shake) * e + Math.sin(t * 1.3) * 0.035 * s);
     const wide = Math.min(1, (this.w / this.h) / 1.6);
     cam.fov = (46 + (o.fov - 46) * e) - (46 - (this.gF || 46)) * g * (1 - e) + e * (U.uSpeed.value * 9 + od * 12 - f.punch * 4.5 * (f.punch > 0 ? 1 : 0.6)) + (1 - wide) * 14;
+    cam.fov += e * (beat * heat * 3.2 + this.hyper * 9 + this.stretchK * 2);
     cam.fov = Math.max(30, Math.min(128, cam.fov));
     this.offset = (1 - e) * (this.w > 900 ? 0.17 + g * 0.07 : 0.05);
     if (this.offset > 0.002) cam.setViewOffset(this.w, this.h, -this.w * this.offset, 0, this.w, this.h); else if (cam.view) cam.clearViewOffset();
@@ -203,12 +211,12 @@ export class View {
     const u = this.post.u;
     vp.set(U.uCurve.value.x * 14400, 1.2 + U.uCurve.value.y * 14400, -120).project(cam);
     const cl = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(2, v)) : 0.5); u.uCenter.value.set(cl(vp.x * 0.5 + 0.5), cl(vp.y * 0.5 + 0.5));
-    u.uTime.value = this.time; u.uOD.value = od; u.uBloom.value = o.bloom * (0.62 + od * 0.3 + beat * 0.05);
-    u.uBlur.value = o.blur * e * (U.uSpeed.value * 0.16 + od * 0.2 + Math.max(0, f.punch) * 0.06);
+    u.uTime.value = this.time; u.uOD.value = od; u.uBloom.value = o.bloom * (0.62 + od * 0.3 + beat * (0.05 + heat * 0.1) + this.stretchK * 0.08);
+    u.uBlur.value = o.blur * e * (U.uSpeed.value * 0.16 + od * 0.2 + this.hyper * 0.15 + Math.max(0, f.punch) * 0.06);
     u.uChroma.value = (0.0004 + U.uSpeed.value * 0.0006 + od * 0.003 + f.chroma * 0.011) * (od > 0.2 && this.odStyle.style === 2 ? 1.8 : 1);
     u.uFlash.value.set(f.flashC.r, f.flashC.g, f.flashC.b, Math.min(0.85, f.flash * o.flash)); u.uHurt.value = f.hurt * (0.3 + 0.7 * o.flash);
     u.uShock.value.set(this.scr(0), this.scr(1), f.shockR, f.shock);
-    u.uRain.value = damp(u.uRain.value, sim.od > 0 && sim.odTier >= 4 ? 1 : 0, 4, raw); this.nova = damp(this.nova || 0, sim.od > 0 && sim.odTier >= 5 ? od : 0, 3, raw); u.uNova.value = this.nova * Math.min(1, o.flash * 2 + 0.3);
+    u.uRain.value = damp(u.uRain.value, sim.od > 0 && sim.odTier >= 4 ? 1 : Math.max(this.hyper * 0.8, this.stretchK * heat * 0.7), 4, raw); this.nova = damp(this.nova || 0, sim.od > 0 && sim.odTier >= 5 ? od : 0, 3, raw); u.uNova.value = this.nova * Math.min(1, o.flash * 2 + 0.3);
     u.uSat.value = damp(u.uSat.value, this.dead ? 0.25 : (this.env.air.mesh.visible ? 1.25 : 1) * (1 - sim.warpBlend * 0.35), 3, raw); u.uWarp.value = sim.warpBlend;
   }
   scr(i) { if (!i) { vs.set(this.ship.group.x, this.ship.group.y + 0.3, 0).project(this.cam); return vs.x * 0.5 + 0.5; } return vs.y * 0.5 + 0.5; }

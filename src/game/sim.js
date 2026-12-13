@@ -2,7 +2,7 @@
 import {
   PLAYER, LANES, LANE_W, laneX, VIEW_AHEAD, SCORE, ENERGY, COMBO_TIERS, COMBO_TIME, OD, baseSpeed, toKmh,
 } from '../core/config.js';
-import { BOSSES, POWERS, Generator, obstacleX, obstacleY } from './generator.js';
+import { BOSSES, POWERS, HYPER, Generator, obstacleX, obstacleY } from './generator.js';
 import { Deck, portalAt } from './worlds.js';
 
 const STEP = 1 / 120;
@@ -22,7 +22,7 @@ export class Sim {
     this.energy = mode.startEnergy; this.ready = false;
     this.od = 0; this.odUsed = 0; this.odSmash = 0; this.odBlend = 0; this.grace = 0;
     this.shield = mode.shield; this.shieldT = 0; this.invuln = 0; this.slow = 0;
-    this.pw = { magnet: 0, double: 0, warp: 0 }; this.bubble = false; this.warpBlend = 0;
+    this.pw = { magnet: 0, double: 0, warp: 0 }; this.hyper = false; this.hyperK = 0; this.stretch = false; this.bubble = false; this.warpBlend = 0;
     this.orbStreak = 0; this.orbT = 0; this.alive = true; this.over = false; this.finished = false; this.sector = 1; this.lastHit = 0;
     this.odTime = mode.odTime || OD.time; this.odMax = mode.odMax || OD.maxTime; this.comboTime = mode.comboTime || COMBO_TIME; this.magnet = mode.magnet || 1; this.odTier = mode.odTier || 0;
     if (mode.length) this.portal = { s: mode.length, worlds: [world, world], finish: true }; else this.nextPortal();
@@ -34,7 +34,7 @@ export class Sim {
   }
   emit(type, data = {}) { data.type = type; this.events.push(data); }
   get invincible() { return this.od > 0 || this.grace > 0; }
-  get multTotal() { return this.mult * (this.od > 0 ? 2 : 1) * (this.surge ? 2 : 1) * (this.pw.double > 0 ? 2 : 1); }
+  get multTotal() { return this.mult * (this.od > 0 ? 2 : 1) * (this.surge || this.stretch ? 2 : 1) * (this.pw.double > 0 ? 2 : 1); }
 
   // ---- input -------------------------------------------------------------
   move(dir) {
@@ -79,7 +79,8 @@ export class Sim {
     this.boost *= Math.exp(-dt * 1.4); this.slow *= Math.exp(-dt * 2.4);
     this.warpBlend += ((this.pw.warp > 0 ? 1 : 0) - this.warpBlend) * (1 - Math.exp(-dt * 3));
     for (const k in this.pw) if (this.pw[k] > 0 && (this.pw[k] -= dt) <= 0) { this.pw[k] = 0; this.emit('powerEnd', { kind: k }); }
-    this.speed = baseSpeed(m, this.dist) * (1 + (OD.speed - 1) * this.odBlend + this.boost) * (1 - this.slow) * (1 - 0.3 * this.warpBlend);
+    this.hyperK += ((this.hyper ? 1 : 0) - this.hyperK) * (1 - Math.exp(-dt * 6));
+    this.speed = baseSpeed(m, this.dist) * (1 + (HYPER - 1) * this.hyperK) * (1 + (OD.speed - 1) * this.odBlend + this.boost) * (1 - this.slow) * (1 - 0.3 * this.warpBlend);
     const ds = this.speed * dt;
     this.dist += ds;
     st.maxSpeed = Math.max(st.maxSpeed, toKmh(this.speed));
@@ -200,12 +201,16 @@ export class Sim {
       if (!r.near) this.stats.nearStreak = 0;
       this.addCombo(1, false); this.addEnergy(ENERGY.dodge); this.emit('dodge');
     }
-    this.surge = false;
+    this.surge = false; this.hyper = false;
+    const L = this.mode.length; if (L && !this.stretch && this.dist >= L * 0.86) { this.stretch = true; this.emit('stretch'); } // the last stretch of a level pays double
     for (const ph of this.gen.phrases) { // announce events ahead of time; a surge doubles the score inside it
       if (ph.s - this.speed * (ph.boss ? 2.6 : 1.9) > this.dist) break;
       if (!ph.event) continue;
       if (!ph.told) { ph.told = true; if (ph.boss) { this.boss = { ...ph.boss, max: ph.boss.hp, name: BOSSES[ph.boss.kind].name, down: false, ph }; this.emit('bossIn', { boss: this.boss }); } else this.emit('event', { name: ph.event }); }
-      if (ph.event === 'surge' && this.dist >= ph.s && this.dist < ph.end) this.surge = true;
+      if (this.dist >= ph.s && this.dist < ph.end) {
+        if (ph.event === 'surge' || ph.event === 'hyper' || ph.event === 'stampede') this.surge = true;
+        if (ph.event === 'hyper' && this.dist < ph.fastEnd) this.hyper = true;
+      }
     }
     for (const ph of this.gen.phrases) {
       if (ph.end > this.dist) break;
@@ -216,7 +221,7 @@ export class Sim {
         this.boss = null; continue;
       }
       if (ph.event) {
-        const ok = ph.event === 'rush' ? ph.got >= ph.orbs * 0.85 : ph.event === 'boost' ? ph.padGot >= ph.pads - 1 : !ph.hit;
+        const ok = ph.event === 'rush' || ph.event === 'corkscrew' ? ph.got >= ph.orbs * 0.85 : ph.event === 'boost' ? ph.padGot >= ph.pads - 1 : !ph.hit;
         if (ok) this.stats.events = (this.stats.events || 0) + 1;
         this.emit('eventEnd', { name: ph.event, ok, pts: ok ? this.addScore(SCORE.event) : 0, got: ph.event === 'boost' ? ph.padGot : ph.got, of: ph.event === 'boost' ? ph.pads : ph.orbs });
         if (ok) { this.addEnergy(ENERGY.perfect); this.addCombo(5, true); }

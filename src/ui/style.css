@@ -42,6 +42,12 @@ h2{font-size:.9em;font-weight:600;letter-spacing:.18em;color:var(--cy);margin-bo
 .mode.on,.tab.on{color:#fff;border-color:var(--mg);background:linear-gradient(0deg,#ff2f9a33,transparent)}
 .mode.sel,.tab.sel{color:#fff;background:#ffffff1c}
 .tab i{position:absolute;top:.3em;right:.25em;width:.45em;height:.45em;background:var(--mg);transform:rotate(45deg)}
+.diffs{display:flex;align-items:center;gap:.3em;flex-wrap:wrap;min-height:2.1em;font-size:.92em}
+.diffs span{color:var(--dim);margin-left:.5em;font-family:var(--font);font-size:.95em}.diffs.off span{margin-left:0}
+.dif{padding:.32em .8em .36em;letter-spacing:.1em;color:var(--dim);border:1px solid #ffffff22;font-family:var(--px);transition:color .1s,background .1s}
+.dif.on{color:#05060c;background:var(--c);border-color:var(--c);box-shadow:0 0 .9em color-mix(in srgb,var(--c) 55%,transparent)}
+.dif.sel{color:#fff;border-color:var(--c)}.dif.on.sel{color:#05060c;outline:2px solid #fff;outline-offset:2px}
+th small{font-size:.75em;letter-spacing:.08em;margin-left:.4em}
 .mtag{line-height:1.6;min-height:3.2em;color:var(--ink)}.mtag span{color:var(--dim)}.mtag b{color:#fff}
 .links{display:flex;flex-direction:column;align-items:flex-start;gap:.1em;margin-top:.6em}
 .links button{font-size:1.28em;letter-spacing:.08em;padding:.32em 1.2em .32em .1em;color:#c9d2ec;transition:padding .12s,color .12s;border-left:0 solid var(--cy)}

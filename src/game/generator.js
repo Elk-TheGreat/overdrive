@@ -6,6 +6,7 @@ import { RNG } from '../core/rng.js';
 import { clearOfPortals, eventAt } from './worlds.js';
 
 export const NONE = 0, JUMP = 1, SLIDE = 2;
+export const HYPER = 1.3;
 const ACTION = { L: JUMP, J: JUMP, G: JUMP, Z: JUMP, H: SLIDE, K: SLIDE };
 const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
@@ -84,7 +85,7 @@ export class Generator {
     this.rng = new RNG(seed); this.prng = new RNG((seed ^ 0x51f15e) + 977); this.pows = []; this.powGap = 2;
     this.bossN = this.prng.int(0, BOSSES.length - 1); // endless runs open with a different boss each time
     this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = []; this.pads = [];
-    this.ev = 0; this.lastEvent = ''; this.bossDone = false;
+    this.ev = 0; this.lastEvent = ''; this.bossDone = false; this.vMul = 1;
     this.nextId = 1;
     this.prev = { s: 0, end: 20, lane: 2, action: NONE };
     this.lastPhrase = '';
@@ -93,7 +94,9 @@ export class Generator {
   }
 
   get d() { return difficulty(this.mode, this.prev.end); }
-  get v() { return baseSpeed(this.mode, this.prev.end); }
+  get v() { return baseSpeed(this.mode, this.prev.end) * this.vMul; }
+  // Set pieces: between portals in the endless modes, every `eventGap` metres on a level course.
+  eventAt(k) { const m = this.mode; return m.eventGap ? 320 + k * m.eventGap : eventAt(k); }
 
   ensure(upTo) { while (this.prev.end < upTo) this.nextPhrase(); }
 
@@ -118,8 +121,8 @@ export class Generator {
   nextPhrase() {
     const m = this.mode;
     if (m.boss != null && !this.bossDone && this.prev.end >= m.length * 0.28) { this.bossDone = true; this.fight(m.boss); return; }
-    while (eventAt(this.ev) < this.prev.end - this.v * 3) this.ev++; // a long boss fight skips the slots it covered
-    if (this.prev.end + this.v >= eventAt(this.ev)) {
+    while (this.eventAt(this.ev) < this.prev.end - this.v * 3) this.ev++; // a long boss fight skips the slots it covered
+    if (this.prev.end + this.v >= this.eventAt(this.ev) && !(m.length && this.prev.end > m.length - this.v * 7)) {
       const k = this.ev++;
       if (!m.zen && !m.length && k % 6 === 2) this.fight(this.bossN++ % BOSSES.length); else this.event();
       return;
@@ -254,7 +257,7 @@ export class Generator {
 
   // ---- events: announced set pieces between portals ----------------------
   event() {
-    const pool = (this.mode.zen ? ['rush', 'boost'] : ['rush', 'surge', 'boost']).filter((e) => e !== this.lastEvent);
+    const pool = (this.mode.events || (this.mode.zen ? ['rush', 'boost'] : ['rush', 'surge', 'boost'])).filter((e) => e !== this.lastEvent);
     const name = this.lastEvent = this.rng.pick(pool);
     this.begin(name, name);
     this[name]();
@@ -304,6 +307,31 @@ export class Generator {
   boost() { // glowing pads on a weaving line: each one is a burst of speed
     const n = 7 + Math.round(this.d * 3);
     for (let i = 0; i < n; i++) this.hop(this.step(1, 1), 0.72, 1, true);
+  }
+  // The road ahead twists through a full turn and back to level before it reaches you. No hazards inside it,
+  // and clear road after it, so anything that follows is upright again well before it arrives.
+  corkscrew() {
+    const ph = this.phrase, n = 8 + Math.round(this.d * 3);
+    this.hop(this.prev.lane, 0.5);
+    ph.twist = { a: this.prev.end, b: 0, turns: this.rng.chance(0.5) ? 1 : -1 };
+    let dir = this.prev.lane < 2 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      if (this.prev.lane + dir < 0 || this.prev.lane + dir >= LANES) { dir = -dir; this.orb(this.prev.end + this.v * 0.2, laneX(this.prev.lane), 1.6, true); }
+      this.hop(this.prev.lane + dir, 0.55, 2);
+    }
+    ph.twist.b = this.prev.end;
+    this.hop(this.prev.lane, 1.4);
+  }
+  // 30% faster. Every gap inside is built for the higher speed, and the road clears before it eases off.
+  hyper() {
+    const ph = this.phrase, pool = (this.mode.phrases || ['scatter', 'hurdles', 'needle']).filter((p) => !['corridor', 'squeeze', 'gauntlet', 'slalom'].includes(p));
+    this.vMul = HYPER; this.hop(this.prev.lane, 0.6);
+    for (let i = 0; i < 2; i++) this[this.rng.pick(pool)](3 + Math.round(this.d * 2));
+    ph.fastEnd = this.prev.end; this.hop(this.prev.lane, 1.1); this.vMul = 1;
+  }
+  stampede() { // the heavy hazards all at once, only ones this course has already taught
+    const heavy = ['rollers', 'pendulums', 'drops', 'crushers', 'movers', 'popups'], ph = this.mode.phrases, pool = heavy.filter((p) => !ph || ph.includes(p));
+    for (let i = 0; i < 3; i++) this[this.rng.pick(pool.length ? pool : ['scatter', 'needle'])](2);
   }
   surge() { // hazards at their densest, worth double while it lasts
     const k = 2 + Math.round(this.d * 2), pool = (this.mode.phrases || ['needle', 'mixed', 'scatter']).filter((p) => !['corridor', 'squeeze', 'gauntlet', 'slalom'].includes(p));

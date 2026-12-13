@@ -90,14 +90,36 @@ export const LEVELS = [
   LV('ERUPTION', 'caldera', 4000, 3300, ['gauntlet', 'crushers', 'pits', 'rollers', 'lasers', 'drops'], 'Everything at once, at full heat'),
   LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums'], 'Boss: the Colossus. The last run', 4),
 ];
+// Heat: every level is a notch wilder than the last. It drives the road's twist and sway, how often set
+// pieces come, which ones appear, and the final stretch. Hazard rules never change with it.
+export const levelHeat = (i) => i / (LEVELS.length - 1);
+export const SET_PIECES = [ // [event, first level it appears in (0-based)]
+  ['rush', 0], ['boost', 1], ['surge', 2], ['corkscrew', 3], ['hyper', 6], ['stampede', 9],
+];
 export function levelMode(i, diff) {
-  const L = LEVELS[i], D = DIFFS[diff];
+  const L = LEVELS[i], D = DIFFS[diff], heat = levelHeat(i);
   return {
-    id: 'level', name: `LEVEL ${i + 1}`, level: i, diff, length: L.len, phrases: L.phrases, boss: L.boss,
+    id: 'level', name: `LEVEL ${i + 1}`, level: i, diff, length: L.len, phrases: L.phrases, boss: L.boss, heat,
+    events: SET_PIECES.filter(([, at]) => i >= at).map(([e]) => e), eventGap: 760 - 330 * heat, // metres between set pieces
     v0: (44 + i * 1.6) * D.speed, vMax: (68 + i * 3.4) * D.speed, vLen: 2600, diffOffset: Math.max(0, L.at + D.diff), diffLen: 4600, gapScale: D.gap,
     startEnergy: 40, shield: D.shield, regen: D.regen, lethal: true,
   };
 }
+// Easy, Medium and Hard for the endless modes. Medium is the mode as it always was; the Daily stays the same for everyone.
+export const ENDLESS_DIFF = {
+  easy: { speed: 0.86, top: 0.88, gap: 1.2, len: 1.35, shield: 3, regen: 9, penalty: 3, flux: 0.75 },
+  medium: { speed: 1, top: 1, gap: 1, len: 1, shield: 1, regen: 16, penalty: 5, flux: 1 },
+  hard: { speed: 1.1, top: 1.08, gap: 0.92, len: 0.8, shield: 0, regen: 0, penalty: 8, flux: 1.4, offset: 900 },
+};
+export const HAS_DIFF = ['classic', 'time'];
+export function withDiff(m, diff = 'medium') {
+  if (!HAS_DIFF.includes(m.id) || !ENDLESS_DIFF[diff]) return m;
+  const D = ENDLESS_DIFF[diff];
+  m.diff = diff; m.v0 *= D.speed; m.vMax *= D.top; m.gapScale = (m.gapScale || 1) * D.gap; m.diffLen *= D.len; m.diffOffset += D.offset || 0;
+  if (m.lethal) { m.shield = D.shield; m.regen = D.regen; } else if (m.hitPenalty) { m.hitPenalty = D.penalty; m.tag = `${m.limit} seconds. Every hit costs ${D.penalty}.`; }
+  return m;
+}
+export const bestKey = (mode, diff) => (HAS_DIFF.includes(mode) && diff && diff !== 'medium' ? `${mode}.${diff}` : mode);
 export const STAR_ORBS = 0.7; // the energy star: a clean line through a level collects 76-86%
 export const levelSeed = (i) => 7700 + i * 131; // the same course every time: it can be learned
 
@@ -128,7 +150,7 @@ export function applyUpgrades(m, up = {}) {
   m.comboTime = COMBO_TIME + 0.35 * l('keeper');
   return m;
 }
-export const fluxFor = (run) => Math.floor((run.score / 2500 + run.dist / 45) * (run.mode === 'zen' ? 0.5 : 1));
+export const fluxFor = (run) => Math.floor((run.score / 2500 + run.dist / 45) * (run.mode === 'zen' ? 0.5 : 1) * (HAS_DIFF.includes(run.mode) ? ENDLESS_DIFF[run.diff || 'medium'].flux : 1));
 
 // UTC, so the course changes at the same moment for every player.
 export const dailyKey = (d = new Date()) => d.toISOString().slice(0, 10);

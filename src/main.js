@@ -1,5 +1,5 @@
 // Game director: owns the state machine and connects simulation, view, audio and UI.
-import { MODES, DAILY_MODS, dailyKey, LEVELS, DIFFS, levelMode, levelSeed, applyUpgrades, fluxFor, UPGRADES, UP_COST, OD_TIERS } from './core/config.js';
+import { MODES, DAILY_MODS, dailyKey, LEVELS, DIFFS, levelMode, levelSeed, applyUpgrades, withDiff, bestKey, HAS_DIFF, fluxFor, UPGRADES, UP_COST, OD_TIERS } from './core/config.js';
 import { hashString } from './core/rng.js';
 import { Save } from './core/save.js';
 import { Input } from './core/input.js';
@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id);
 const ATTRACT = { ...MODES.zen, id: 'attract', v0: 70, vMax: 70, gapScale: 1.2 };
 const MENUS = ['menu', 'garage', 'stats', 'settings', 'bye', 'levels', 'upgrades'];
 
-const EVENT_NAMES = { rush: ['ORB RUSH', 'Grab every orb'], surge: ['SURGE', 'Double score. Stay clean'], boost: ['BOOST LANE', 'Hit every pad'] };
+const EVENT_NAMES = { rush: ['ORB RUSH', 'Grab every orb'], surge: ['SURGE', 'Double score. Stay clean'], boost: ['BOOST LANE', 'Hit every pad'], corkscrew: ['CORKSCREW', 'The road twists. Ride the spiral'], hyper: ['HYPERSPEED', '30% faster. Double score'], stampede: ['STAMPEDE', 'Heavy hazards. Double score'] };
 class Game {
   constructor() {
     this.save = new Save(); this.prog = new Progression(this.save); this.audio = new Audio(); this.input = new Input();
@@ -75,7 +75,7 @@ class Game {
     const d = this.save.data, id = d.mode;
     if (id === 'levels') { this.level = null; this.go('levels'); return; }
     const mode = { ...MODES[id] }; let seed = (Math.random() * 2 ** 31) | 0; this.level = null;
-    if (id === 'daily') { const t = this.daily(); t.mod.apply(mode); seed = t.seed; } else applyUpgrades(mode, d.up); // the Daily stays equal for everyone
+    if (id === 'daily') { const t = this.daily(); t.mod.apply(mode); seed = t.seed; } else applyUpgrades(withDiff(mode, d.levelDiff), d.up); // the Daily stays equal for everyone
     this.run(mode, seed, d.equipped.env);
   }
   playLevel(i, diff = this.save.data.levelDiff) { this.level = { i, diff }; this.ui.lastLevel = i; this.run(applyUpgrades(levelMode(i, diff), this.save.data.up), levelSeed(i), LEVELS[i].world); }
@@ -83,7 +83,7 @@ class Game {
   run(mode, seed, world) {
     const d = this.save.data, id = mode.id, lv = this.level;
     this.sim = new Sim(mode, seed, world); if (this.audio.music) this.audio.music.boss = false; this.bot = null; this.state = 'play'; this.ui.show(null); document.body.classList.add('racing');
-    const best = lv ? this.prog.levelBest(lv.i, lv.diff) : this.prog.bestFor(id); this.best = best.score; this.beaten = false; this.earned = []; this.checkT = 0; this.tickN = 11; this.slowT = 0; this.lastHint = null;
+    const best = lv ? this.prog.levelBest(lv.i, lv.diff) : this.prog.bestFor(bestKey(id, mode.diff)); this.best = best.score; this.beaten = false; this.earned = []; this.checkT = 0; this.tickN = 11; this.slowT = 0; this.lastHint = null;
     this.env = world; if (!d.envs.includes(world)) d.envs.push(world);
     this.gateNear = 0; this.view.reset(); this.view.env.set(this.env); this.view.env.floor.u.uPB.value = best.dist > 60 ? best.dist : -1;
     this.hud.reset(this.sim, best.score); this.hud.update(this.sim, 1); this.hudOn(true); this.input.attach(this.sim);
@@ -91,7 +91,7 @@ class Game {
     this.view.fx.punch = 1.6; this.view.flash(this.view.env.target.a, 0.25); this.view.shake(0.35);
     if (this.audio.ready) { const m = this.audio.music; m.setSong(this.env); m.muffle(false); m.start(mode.zen ? 'zen' : 'game'); this.audio.launch(); }
     if (lv) this.hud.banner(LEVELS[lv.i].name, `LEVEL ${lv.i + 1}  ${DIFFS[lv.diff].name}  ${LEVELS[lv.i].intro}`);
-    else if (id === 'daily') this.hud.banner(this.daily().name, this.daily().desc); else this.hud.banner(mode.name, best.score ? `Beat ${fmt(best.score)}` : '');
+    else if (id === 'daily') this.hud.banner(this.daily().name, this.daily().desc); else this.hud.banner(mode.name, `${mode.diff ? `${DIFFS[mode.diff].name}  ` : ''}${best.score ? `Beat ${fmt(best.score)}` : ''}`);
   }
   pause() { if (this.state !== 'play') return; this.state = 'pause'; this.input.clear(); this.input.sim = null; this.ui.show('pause', { zen: this.sim.mode.zen }); document.body.classList.remove('racing'); document.exitPointerLock?.(); if (this.audio.ready) this.audio.music.muffle(true); }
   resume() { // ease back in at part speed, so there is no countdown to sit through
@@ -159,7 +159,7 @@ class Game {
         case 'overdrive': a.overdrive(e.tier); break; case 'blast': a.blast(e.nova); break; case 'odend': a.odend(); break; case 'ready': a.ready_(); break; case 'smash': a.smash(e.n, pan); break;
         case 'warn': a.warn(e.o.type === 'mover' || e.o.type === 'crusher' ? 'mover' : e.o.type === 'popup' || e.o.type === 'drop' ? 'popup' : 'shift', Math.max(-0.9, Math.min(0.9, e.x / 5))); break;
         case 'jump': a.jump(); break; case 'land': a.land(); break; case 'slide': a.slide(); break; case 'lane': a.lane(e.dir); break; case 'scrape': a.scrape(e.side * -0.7); break;
-        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'power': a.power(e.kind); break; case 'bubble': a.bubble(); break; case 'powerEnd': a.powerEnd(); break; case 'bossIn': a.bossIn(); a.music.boss = true; break; case 'finish': a.music.boss = false; break; case 'strike': a.strike(); break; case 'bossDown': a.bossDown(); a.music.boss = false; break; case 'bossEscape': a.odend(); a.music.boss = false; break; case 'portal': a.portal(); a.music.travel(e.world); break;
+        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'stretch': a.sector(); a.perfect(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'power': a.power(e.kind); break; case 'bubble': a.bubble(); break; case 'powerEnd': a.powerEnd(); break; case 'bossIn': a.bossIn(); a.music.boss = true; break; case 'finish': a.music.boss = false; break; case 'strike': a.strike(); break; case 'bossDown': a.bossDown(); a.music.boss = false; break; case 'bossEscape': a.odend(); a.music.boss = false; break; case 'portal': a.portal(); a.music.travel(e.world); break;
       }
       switch (e.type) {
         case 'orb': if (e.prism) h.pop('PRISM', `+${fmt(e.pts)}`, sx, sy, 'prism'); break;
@@ -171,6 +171,7 @@ class Game {
         case 'bossDown': { const d = this.save.data; d.bossKinds = [...new Set([...(d.bossKinds || []), e.boss.kind])]; } h.banner(`${e.boss.name} DOWN`, `+${fmt(e.pts)}`, 'event', '#ffd45c'); break;
         case 'bossEscape': h.banner('IT GOT AWAY', `${e.boss.max - e.boss.hp} of ${e.boss.max} hits`, ''); break;
         case 'event': h.banner(EVENT_NAMES[e.name][0], EVENT_NAMES[e.name][1], 'event', '#ffd45c'); break;
+        case 'stretch': h.banner('FINAL STRETCH', 'Double score to the line', 'event', '#ffd45c'); break;
         case 'eventEnd': h.banner(e.ok ? `${EVENT_NAMES[e.name][0]} CLEAR` : `${EVENT_NAMES[e.name][0]} OVER`, e.ok ? `+${fmt(e.pts)}  ${e.got} of ${e.of}` : `${e.got} of ${e.of}`, e.ok ? 'event' : '', e.ok ? '#ffd45c' : ''); break;
         case 'pad': h.bump('mult'); break;
         case 'power': h.pop(POWERS[e.kind].name, POWERS[e.kind].desc, innerWidth / 2, innerHeight * (h.bannerOn() ? 0.5 : 0.36), 'power', POWERS[e.kind].tint); break;
@@ -237,7 +238,7 @@ class Game {
     if (this.state === 'dying' && (this.dyingT -= raw) <= 0) this.showOver();
 
     const run = this.state === 'play', spd = Math.min(1, Math.max(0, (sim.speed - 40) / 75));
-    const intensity = !run ? 0.1 : Math.min(1, sim.dist / 5200 + (sim.mult - 1) * 0.055 + 0.04);
+    const heat = sim.mode.heat || 0, intensity = !run ? 0.1 : sim.stretch ? 1 : Math.min(1, sim.dist / 5200 + (sim.mult - 1) * 0.055 + 0.04 + heat * 0.35 + (sim.hyper || sim.surge ? 0.25 : 0));
     this.audio.update({ running: run || this.state === 'dying', speed: run ? spd : 0.1, od: sim.odBlend, intensity });
     const beat = this.audio.ready && this.audio.music.on ? this.audio.music.pulse() : 0;
     const mode = ['play', 'pause', 'dying', 'over'].includes(this.state) || (this.state === 'settings' && this.back === 'pause') ? 'game' : this.state === 'garage' ? 'garage' : 'menu';

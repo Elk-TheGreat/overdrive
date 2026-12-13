@@ -286,15 +286,15 @@ export class Environment {
     this.snap();
   }
   snap() { for (const [u, k] of [['uA', 'a'], ['uB', 'b'], ['uC', 'c'], ['uFog', 'fog']]) U[u].value.copy(this.target[k]); }
-  update(dt, { od, odPal, speed, playerX, curve }) {
+  update(dt, { od, odPal, speed, playerX, curve, bend = 1 }) {
     for (const [u, k] of [['uA', 'a'], ['uB', 'b'], ['uC', 'c'], ['uFog', 'fog']]) {
       const c = U[u].value, t = this.target[k], s = 1 - Math.exp(-dt * (od > 0.5 ? 9 : 2.5));
       if (odPal && od > 0.02) { tmp.copy(t).lerp(odPal[k], Math.min(1, od * 1.1)); c.lerp(tmp, s); } else c.lerp(t, s);
     }
-    this.curveT += dt * 0.12 * curve;
+    this.curveT += dt * 0.12 * curve * (0.7 + bend * 0.3);
     const cv = U.uCurve.value, t = this.curveT;
-    cv.x = damp(cv.x, (Math.sin(t * 2.1) + Math.sin(t * 1.27 + 1)) * 0.00022 * curve, 2, dt);
-    cv.y = damp(cv.y, (-0.00016 + Math.sin(t * 1.7) * 0.00013) * curve, 2, dt);
+    cv.x = damp(cv.x, (Math.sin(t * 2.1) + Math.sin(t * 1.27 + 1)) * 0.00022 * curve * bend, 2, dt);
+    cv.y = damp(cv.y, (-0.00016 + Math.sin(t * 1.7) * 0.00013 * bend) * curve, 2, dt);
     this.floor.u.uPlayer.value = playerX;
     this.streaks.len.value = 2 + speed * 9 + od * 12; this.streaks.amt.value = Math.max(0, speed * 0.8 - 0.15) + od * 0.7;
   }

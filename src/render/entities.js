@@ -14,9 +14,39 @@ const POW_SHAPES = {
   charge: () => new THREE.OctahedronGeometry(0.4).scale(0.6, 1.5, 0.6),
 };
 
+// Each world dresses its solid hazards in its own material: [pattern, body, trim]. Edges, telegraph slits and
+// floor spill keep the shared colour language, so a themed hazard still reads at a glance.
+export const SKINS = {
+  meridian: [0, '#4a1a5a', '#ffd28a'], coast: [1, '#b0703c', '#ffb35a'], reef: [2, '#e0607a', '#ffd6a8'], dune: [3, '#b98a50', '#4a2e14'],
+  frost: [4, '#86bde6', '#e4f6ff'], candy: [5, '#fff0f6', '#ff3b7a'], haunt: [6, '#8a909c', '#78d850'], caldera: [7, '#2a1410', '#ff6a1a'],
+  canopy: [8, '#9a9870', '#5fb02a'], cloud: [9, '#e6ecf6', '#ffc94a'], lunar: [10, '#c0c6d4', '#ffcf6a'], sakura: [11, '#8e1c26', '#ffcc55'],
+  rust: [12, '#7a3a1a', '#ffcc22'], hexcore: [13, '#2a2050', '#ffd45c'], prism: [14, '#7a5ad0', '#ff8ad8'], blackline: [15, '#c8cfe0', '#ffffff'],
+};
 const HAZ = /* glsl */ `
   const vec3 HOT = vec3(1.,.05,.30), JUMPC = vec3(.02,.80,1.), SLIDEC = vec3(.50,.16,1.);
+  uniform float uSkin; uniform vec3 uBody, uTrim;
   vec3 charged(vec3 c){ return mix(c, vec3(1.,.96,1.)*max(c.r,max(c.g,c.b)), uOD*.4); } // brittle and white-hot in OVERDRIVE
+  // The world's material on a hazard face. q: face coordinates in metres, y: height above its base, h: its height.
+  vec3 skin(vec2 q, float y, float h){
+    int s = int(uSkin + .5); vec3 b = uBody;
+    if(s == 1){ float pl = fract(q.y*2.2); b *= .62 + .3*smoothstep(0.,.1,pl)*smoothstep(1.,.88,pl) + .15*noise(q*vec2(1.2,9.)); b = mix(b, uTrim, smoothstep(.1,.04,abs(y-h+.3))); } // boardwalk planks, a painted rail
+    else if(s == 2){ float n = noise(q*2.3 + 7.)*.6 + noise(q*5.1)*.4; b *= .55 + n*.8; b = mix(b, uTrim, smoothstep(.7,.8,n)*.8); } // coral
+    else if(s == 3){ float band = step(.5, fract(y*.9)); float g = step(.55, hash2(floor(q*vec2(3.,4.))))*band*step(.3, fract(q.x*3.)); b *= .82 + .18*band; b = mix(b, uTrim, g*.7); } // carved sandstone
+    else if(s == 4){ float f = noise(q*1.8)*.7 + noise(q*4.)*.3; b = mix(b, uTrim, smoothstep(.45,.8,f)*.8); b += vec3(.4,.6,.9)*pow(f,5.)*1.2; } // ice
+    else if(s == 5){ b = mix(b, uTrim, step(.5, fract((q.x + y)*.8))); } // candy stripes
+    else if(s == 6){ float cr = smoothstep(.035,0.,abs(noise(q*1.3)-.5)); b *= (.7 + .3*noise(q*6.))*(1. - cr*.75); b = mix(b, uTrim*.6, smoothstep(.55,.8,noise(q*1.1 + 3.))*(1. - y/h)); } // cracked stone, moss
+    else if(s == 7){ float n = noise(q*1.2), seam = smoothstep(.07,0.,abs(n-.5)); b = b*(.6 + .4*noise(q*5.)) + uTrim*seam*(1.5 + uBeat*.6); } // basalt with lava seams
+    else if(s == 8){ vec2 g = fract(q*vec2(1.1,1.5) + vec2(step(.5, fract(q.y*.75))*.5, 0.)); b *= .5 + .5*smoothstep(0.,.07,min(g.x,g.y)); b = mix(b, uTrim*.8, smoothstep(.55,.75,noise(q*vec2(3.,.7)))*.75); } // temple blocks, vines
+    else if(s == 9){ float v = smoothstep(.05,0.,abs(noise(q*1.4 + noise(q*3.)*1.6)-.5)); b = mix(b, uTrim, v*.5); b = mix(b, uTrim, smoothstep(.13,.06,abs(y-h+.28))); } // marble, gilded band
+    else if(s == 10){ vec2 g = fract(q*vec2(.9,1.1)); b *= .68 + .32*smoothstep(0.,.04,min(g.x,g.y)); b += uTrim*smoothstep(.07,.04,length(g-.1)); } // panels, rivets
+    else if(s == 11){ b = mix(b, uTrim, smoothstep(.03,0.,abs(fract(y*.42)-.5)-.4)); b *= .85 + .15*smoothstep(.3,.7,noise(q*vec2(.4,6.))); } // lacquer, gold bands
+    else if(s == 12){ vec2 g = fract(q*.8); b *= (.5 + .5*noise(q*2.5))*(.7 + .3*smoothstep(0.,.04,min(g.x,g.y))); if(y < .6) b = mix(b, uTrim, step(.5, fract((q.x + y)*1.4))); } // rusted plate, hazard stripes
+    else if(s == 13){ vec2 g = fract(q*1.5) - .5; b += uTrim*smoothstep(.05,0.,min(abs(g.x),abs(g.y)))*step(.5, hash2(floor(q*1.5)))*(.7 + uBeat*.5); } // circuit traces
+    else if(s == 14){ b = mix(b, uTrim, (.5 + .5*sin(q.x*1.7 + q.y*2.3 + uTime*.8))*.7); } // crystal
+    else if(s == 15){ b *= .8 + .2*smoothstep(0.,h,y); } // white monolith
+    else { vec2 g = fract(q*vec2(1.4,1.8)); b += uTrim*step(.25,g.x)*step(g.x,.75)*step(.3,g.y)*step(g.y,.7)*step(.6, hash2(floor(q*vec2(1.4,1.8))))*.6; } // lit windows
+    return b;
+  }
 `;
 const BOX_VS = /* glsl */ `
   attribute vec4 iPos; attribute vec4 iSize; varying vec3 vP, vS, vN; varying float vKind;
@@ -38,10 +68,11 @@ export const ORB_SHAPES = {
 
 export class Entities {
   constructor(scene) {
+    this.skinU = { uSkin: { value: 0 }, uBody: { value: new THREE.Color() }, uTrim: { value: new THREE.Color() } }; this.setSkin('meridian');
     const unit = new THREE.BoxGeometry(1, 1, 1), attrs = { iPos: 4, iSize: 4 };
     // Solid monoliths: blocks (0), pop-ups (1), long walls (2)
     this.solid = new Instances(unit, attrs, 120);
-    addMesh(scene, this.solid.geo, {
+    addMesh(scene, this.solid.geo, { uniforms: this.skinU,
       vs: BOX_VS,
       fs: HAZ + /* glsl */ `varying vec3 vP, vS, vN; varying float vKind;
         void main(){
@@ -50,31 +81,33 @@ export class Entities {
             float rim = smoothstep(.34+aa, .06, ed), lip = smoothstep(.05+aa, 0., abs(ed-.34)); // bright edge, then the drop
             float steps = 0.; for(int k=1;k<4;k++){ float o = .34 + float(k)*.32; steps += smoothstep(.04+aa, 0., abs(ed-o))*(.55 - float(k)*.13); } // receding walls fake depth
             float ch = step(.55, fract(q.z*.45 - abs(q.x)*.3 + uTime*1.4))*smoothstep(1.2,1.6,ed);
-            vec3 c = vec3(.002,.003,.008) + JUMPC*(rim*2.6 + lip*1.2 + steps*near(20.,90.) + ch*.45*near(30.,110.)) + JUMPC*.35*(1.-near(60.,160.));
+            vec3 c = vec3(.002,.003,.008) + uTrim*.12*noise(q.xz*.5 + vec2(0., uTime*.7))*smoothstep(.5,1.5,ed)*near(20.,120.) + JUMPC*(rim*2.6 + lip*1.2 + steps*near(20.,90.) + ch*.45*near(30.,110.)) + JUMPC*.35*(1.-near(60.,160.));
             gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); return;
           }
           vec3 p = clamp(vP, -.5, .5)*vS, e3 = vS*.5 - abs(p), n = abs(vN); float y = p.y + vS.y*.5;
           float e = n.x > .5 ? min(e3.y,e3.z) : (n.y > .5 ? min(e3.x,e3.z) : min(e3.x,e3.y));
           float aa = .03 + vDepth*.0012;
-          vec3 c = HOT*(n.z > .5 ? .34 : (n.y > .5 ? .55 : .16));
+          vec2 q = n.z > .5 ? p.xy + vec2(0., vS.y*.5) : (n.x > .5 ? p.zy + vec2(0., vS.y*.5) : p.xz);
+          float sh = n.z > .5 ? .62 : (n.y > .5 ? .9 : .36);
+          vec3 c = mix(mix(uBody*.8, skin(q, y, vS.y), near(15., 230.))*sh*1.05, HOT*sh*.6, .07);
           float edge = smoothstep(.05+aa, .01, e) + exp(-e*5.)*.30;
           if(n.z > .5){
             float nr = near(60., 170.), slit = nr*smoothstep(.10+aa,.03,abs(p.x))*smoothstep(.25,.5,y)*smoothstep(vS.y-.25,vS.y-.5,y);
-            c += HOT*slit*(1.9+uBeat*.3) + HOT*(1.-nr)*.22 + HOT*exp(-abs(p.x)*3.2)*.20;
+            c += HOT*slit*(1.9+uBeat*.3) + HOT*(1.-nr)*.12 + HOT*exp(-abs(p.x)*3.2)*.07;
             float tri = abs(fract((y - abs(p.x)*.9)*.9 - uTime*.6)-.5);
-            c += HOT*smoothstep(.07,.0,tri)*.32*near(40., 110.);
+            c += HOT*smoothstep(.07,.0,tri)*.14*near(40., 110.);
           } else if(vKind > 1.5 && n.x > .5){
             float bar = smoothstep(.42,.5,abs(fract((p.z - p.y)*.22 + uTime*2.2)-.5));
             c += HOT*mix(.18, bar*.5, near(40.,110.)) + HOT*smoothstep(.08,.0,abs(y-.9))*.9;
           } else c += HOT*.05*step(.5,fract(y*1.4 + p.z*.4));
           if(vKind > .5 && vKind < 1.5) c += vec3(1.)*smoothstep(.06,0.,abs(fract(y*.8-uTime*3.)-.5)*.5)*.35*near(40., 110.);
-          c += mix(HOT, vec3(1.), .22)*edge*mix(.7, 1.5, near(60., 200.));
+          c += mix(HOT, vec3(1.), .22)*edge*mix(.7, 1.5, near(60., 200.))*(1. + uLevel*.3);
           gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.);
         }`,
     });
     // Energy fields: low barriers (3) and overhead gates (4). Translucent, so the road stays readable.
     this.field = new Instances(unit, attrs, 120);
-    addMesh(scene, this.field.geo, {
+    addMesh(scene, this.field.geo, { uniforms: this.skinU,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, vs: BOX_VS,
       fs: HAZ + /* glsl */ `varying vec3 vP, vS, vN; varying float vKind;
         void main(){
@@ -100,7 +133,7 @@ export class Entities {
     }, { order: 4 });
     // Rollers and wrecking balls: big faceted spheres. iSpin.x = radius, .y = roll angle, .z = cable top (0 none)
     this.ball = new Instances(faceted(new THREE.IcosahedronGeometry(1, 0)), { iPos: 4, iSpin: 4 }, 40);
-    addMesh(scene, this.ball.geo, {
+    addMesh(scene, this.ball.geo, { uniforms: this.skinU,
       vs: /* glsl */ `attribute vec4 iPos, iSpin; attribute vec3 bary; varying vec3 vB, vN; varying float vK;
         void main(){ vB = bary; vK = iSpin.w; float a = iSpin.y, c = cos(a), s = sin(a); mat2 m = mat2(c,s,-s,c);
           vec3 q = position; q.yz = m*q.yz; vN = normal; vN.yz = m*vN.yz; q *= iSpin.x;
@@ -108,24 +141,26 @@ export class Entities {
       fs: HAZ + /* glsl */ `varying vec3 vB, vN; varying float vK;
         void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.8+.035, vB); float nr = near(50., 150.), e = mix(.3, 1.-min(l.x,min(l.y,l.z)), nr);
           vec3 n = mix(vec3(0.,0.,1.), normalize(vN), nr); float core = smoothstep(.22,.0,length(vB-.3333));
-          vec3 c = HOT*.30 + HOT*(.5+.5*n.y)*(.5+.5*n.y)*.25 + mix(HOT,vec3(1.),.3)*e*2.0 + HOT*core*(1.+uBeat*.3)*1.2*nr + HOT*(1.-nr)*.25;
+          vec3 sk = mix(uBody*.75, skin(normalize(vN).xy*2.2 + normalize(vN).zz, 1. + normalize(vN).y, 2.), nr);
+          vec3 c = mix(sk*(.3 + (.5+.5*n.y)*.5), HOT*.4, .2) + mix(HOT,vec3(1.),.3)*e*2.0 + HOT*core*(1.+uBeat*.3)*1.2*nr + HOT*(1.-nr)*.25;
           gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); }`,
     });
     // Movers: spinning caltrops.
     this.mover = new Instances(faceted(new THREE.OctahedronGeometry(1)), { iPos: 4 }, 24);
-    addMesh(scene, this.mover.geo, {
+    addMesh(scene, this.mover.geo, { uniforms: this.skinU,
       vs: /* glsl */ `attribute vec4 iPos; attribute vec3 bary; varying vec3 vB, vN;
         void main(){ vB = bary; float t = uTime*3.4 + iPos.w, c = cos(t), s = sin(t); mat2 m = mat2(c,s,-s,c);
           vec3 q = position*vec3(1.18,1.36,1.18); q.xz = m*q.xz; vN = normal; vN.xz = m*vN.xz; gl_Position = place(iPos.xyz + q); }`,
       fs: HAZ + /* glsl */ `varying vec3 vB, vN;
         void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.8+.035, vB); float nr = near(50., 150.), e = mix(.3, 1.-min(l.x,min(l.y,l.z)), nr);
           vec3 n = mix(vec3(0.,0.,1.), normalize(vN), nr); float core = smoothstep(.25,.0,length(vB-.3333));
-          vec3 c = HOT*.35 + HOT*(.5+.5*n.y)*(.5+.5*n.y)*.28 + mix(HOT,vec3(1.),.25)*e*2.2 + HOT*core*(1.+uBeat*.3)*1.4*nr + HOT*(1.-nr)*.25;
+          vec3 sk = mix(uBody*.75, skin(normalize(vN).xy*2. + normalize(vN).zz, 1. + normalize(vN).y, 2.), nr);
+          vec3 c = mix(sk*(.3 + (.5+.5*n.y)*.5), HOT*.45, .22) + mix(HOT,vec3(1.),.25)*e*2.2 + HOT*core*(1.+uBeat*.3)*1.4*nr + HOT*(1.-nr)*.25;
           gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); }`,
     });
     // Floor markers: light spill under hazards (0-2) and landing-zone warnings (5).
     this.mark = new Instances(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), attrs, 240);
-    addMesh(scene, this.mark.geo, {
+    addMesh(scene, this.mark.geo, { uniforms: this.skinU,
       ...ADD,
       vs: /* glsl */ `attribute vec4 iPos, iSize; varying vec2 vP, vS; varying vec2 vK;
         void main(){ vP = position.xz*iSize.xz; vS = iSize.xz*.5; vK = vec2(iSize.w, iPos.w); gl_Position = place(vec3(iPos.x,.03,iPos.z) + position*vec3(iSize.x,1.,iSize.z)); }`,
@@ -191,6 +226,7 @@ export class Entities {
     this.powC = POWER_IDS.map((k) => new THREE.Color(POWERS[k].tint));
     this.y = { y0: 0, y1: 0, k: 1 };
   }
+  setSkin(id) { const k = SKINS[id] || SKINS.meridian, u = this.skinU; this.skinId = id; u.uSkin.value = k[0]; u.uBody.value.set(k[1]); u.uTrim.value.set(k[2]); }
   setOrb(id) {
     const g = faceted((ORB_SHAPES[id] || ORB_SHAPES.orb)());
     for (const k in this.core.geo.attributes) if (!this.core.a[k]) this.core.geo.deleteAttribute(k);

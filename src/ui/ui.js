@@ -1,6 +1,7 @@
 // Menu screens. Each screen is a template plus a few actions; main.js supplies the callbacks.
-import { MODES, MODE_ORDER, LEVELS, DIFFS, DIFF_ORDER, UPGRADES, UP_COST, OD_TIERS } from '../core/config.js';
+import { MODES, MODE_ORDER, LEVELS, DIFFS, DIFF_ORDER, UPGRADES, UP_COST, OD_TIERS, HAS_DIFF, ENDLESS_DIFF, bestKey, withDiff } from '../core/config.js';
 const MENU_MODES = [...MODE_ORDER, 'levels'];
+const DCOL = { easy: '#46ff9c', medium: '#ffd45c', hard: '#ff3b5c' };
 import { ACHIEVEMENTS, ITEMS, PAINTS, unlockedBy } from '../game/progression.js';
 import { QUALITY } from '../render/view.js';
 import { SONG_NAMES } from '../audio/music.js';
@@ -87,13 +88,15 @@ export class UI {
 
   // ---- screens -----------------------------------------------------------------
   menu() {
-    const { prog } = this.api, m = this.d.mode, best = prog.bestFor(m), day = this.api.dailyInfo(), n = prog.newCount;
+    const { prog } = this.api, m = this.d.mode, dk = this.d.levelDiff || 'medium', best = prog.bestFor(bestKey(m, dk)), day = this.api.dailyInfo(), n = prog.newCount;
     const next = prog.next({ ...this.d.totals, dist: 0, score: 0, time: 0, near: 0, perfect: 0, overdrives: 0, orbs: 0, cleanDist: 0, mode: '' });
-    const lv = m === 'levels', tag = lv ? `Twelve fixed courses, one per world. Easy, Medium or Hard, three stars each.` : m === 'daily' ? `Today: <em>${day.name}</em>. ${day.desc}.` : MODES[m].tag;
+    const lv = m === 'levels', tag = lv ? `${LEVELS.length} fixed courses, each wilder than the last. Three stars on every difficulty.` : m === 'daily' ? `Today: <em>${day.name}</em>. ${day.desc}.` : HAS_DIFF.includes(m) ? withDiff({ ...MODES[m] }, dk).tag : MODES[m].tag;
+    const hasD = lv || HAS_DIFF.includes(m), dnote = { easy: 'Slower, roomier, three shields that recharge', medium: 'As designed', hard: `Faster and denser, no shield. ${Math.round(ENDLESS_DIFF.hard.flux * 100 - 100)}% more FLUX` };
     const short = { classic: 'CLASSIC', time: 'TIME ATTACK', zen: 'ZEN', daily: 'DAILY', levels: 'LEVELS' };
     return `<div class="col"><div class="brand">${logo()}</div>
       <button class="nav first play" data-act="play"><b>PLAY</b><span>${lv ? 'LEVELS' : MODES[m].name}</span></button>
       <div class="modes">${MENU_MODES.map((k) => `<button class="nav mode ${k === m ? 'on' : ''}" data-act="mode" data-v="${k}">${short[k]}</button>`).join('')}</div>
+      <div class="diffs ${hasD ? '' : 'off'}">${hasD ? DIFF_ORDER.map((k) => `<button class="nav dif ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}" style="--c:${DCOL[k]}">${DIFFS[k].name}</button>`).join('') + `<span>${lv ? DIFFS[dk].tag : `${dnote[dk]}.`}</span>` : `<span>${m === 'daily' ? 'The Daily is the same for everyone: no difficulty to pick' : 'Zen has no difficulty: nothing can stop you'}</span>`}</div>
       <div class="mtag">${tag}<br><span>${lv ? `${prog.levelsDone()} of ${LEVELS.length} finished, ${prog.starCount()} of ${LEVELS.length * 9} stars` : best.score ? `${m === 'daily' ? 'Best today' : 'Your best'} <b>${fmt(best.score)}</b> at ${fmt(best.dist)} m` : 'No score yet. Set the first one.'}</span></div>
       <nav class="links"><button class="nav" data-act="garage">GARAGE${n ? `<i>${n} NEW</i>` : ''}</button><button class="nav" data-act="upgrades">UPGRADES<i class="fx">${fmt(this.d.flux || 0)} FLUX</i></button><button class="nav" data-act="stats">STATISTICS</button><button class="nav" data-act="settingsOpen">SETTINGS</button><button class="nav" data-act="quit">QUIT</button></nav></div>
       <div class="keys"><span><kbd>A</kbd><kbd>D</kbd> move</span><span><kbd>SPACE</kbd> jump</span><span><kbd>SHIFT</kbd> or <kbd>S</kbd> slide</span><span><kbd>E</kbd> OVERDRIVE</span><span>Controllers work too</span></div>
@@ -116,7 +119,7 @@ export class UI {
   stats() {
     const t = this.d.totals, rec = this.stab === 'records', got = ACHIEVEMENTS.filter((a) => this.d.ach[a.id]).length;
     const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
-    const body = rec ? `<table><thead><tr><th>MODE</th><th>SCORE</th><th>DISTANCE</th><th>COMBO</th><th>TOP SPEED</th></tr></thead><tbody>${MODE_ORDER.map((m) => { const b = this.d.best[m]; return `<tr><th>${MODES[m].name}</th>${b ? `<td>${fmt(b.score)}</td><td>${fmt(b.dist)} m</td><td>${fmt(b.combo)}</td><td>${fmt(b.speed)} km/h</td>` : '<td colspan="4" class="dim">Not raced yet</td>'}</tr>`; }).join('')}</tbody></table>
+    const body = rec ? `<table><thead><tr><th>MODE</th><th>SCORE</th><th>DISTANCE</th><th>COMBO</th><th>TOP SPEED</th></tr></thead><tbody>${MODE_ORDER.flatMap((m) => (HAS_DIFF.includes(m) ? DIFF_ORDER.map((k) => [m, k]) : [[m, null]])).map(([m, k]) => { const b = this.d.best[bestKey(m, k)]; return `<tr><th>${MODES[m].name}${k ? ` <small style="color:${DCOL[k]}">${DIFFS[k].name}</small>` : ''}</th>${b ? `<td>${fmt(b.score)}</td><td>${fmt(b.dist)} m</td><td>${fmt(b.combo)}</td><td>${fmt(b.speed)} km/h</td>` : '<td colspan="4" class="dim">Not raced yet</td>'}</tr>`; }).join('')}</tbody></table>
       <dl>${row('Runs', fmt(t.runs))}${row('Time raced', big(t.time))}${row('Distance', `${(t.dist / 1000).toFixed(1)} km`)}${row('Energy collected', fmt(t.orbs))}${row('Prisms', fmt(t.prisms))}${row('Near misses', fmt(t.near))}${row('Perfect sequences', fmt(t.perfect))}${row('OVERDRIVES', fmt(t.overdrives))}${row('Hazards smashed', fmt(t.smashes))}${row('Best smash chain', fmt(t.bestSmash))}${row('Highest combo', fmt(t.maxCombo))}${row('Daily courses', fmt(Object.keys(this.d.daily).length))}</dl>`
       : `<div class="ach">${ACHIEVEMENTS.map((a) => `<div class="${this.d.ach[a.id] ? 'got' : ''}"><b>${a.name}</b><span>${a.desc}${this.reward(a)}</span></div>`).join('')}</div>`;
     return `<div class="col xwide"><h1>STATISTICS</h1><div class="tabs"><button class="nav tab ${rec ? 'on first' : ''}" data-act="stab" data-v="records">RECORDS</button><button class="nav tab ${rec ? '' : 'on first'}" data-act="stab" data-v="ach">ACHIEVEMENTS ${got}/${ACHIEVEMENTS.length}</button></div>
@@ -155,7 +158,7 @@ export class UI {
   over({ run, res, unlocked, next, cause, flux = 0, level = null }) {
     const st = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`, gap = res.previous - run.score, done = level?.got[0];
     const line = level && !done ? `<div class="miss">${fmt(run.dist)} of ${fmt(LEVELS[level.i].len)} m</div>` : res.isBest ? `<div class="pb">NEW PERSONAL BEST</div>` : `<div class="miss">${gap > 0 ? `${fmt(gap)} short of your best` : 'Matched your best'}</div>`;
-    const title = level ? `LEVEL ${level.i + 1} ${LEVELS[level.i].name}  /  ${DIFFS[level.diff].name}` : MODES[run.mode].name;
+    const title = level ? `LEVEL ${level.i + 1} ${LEVELS[level.i].name}  /  ${DIFFS[level.diff].name}` : `${MODES[run.mode].name}${run.diff ? `  /  ${DIFFS[run.diff].name}` : ''}`;
     const stars = level ? `<div class="stars">${['FINISH', '70% ENERGY', 'NO HITS'].map((t, k) => `<div class="${level.got[k] ? 'on' : ''}" style="--i:${k}"><s>&#9733;</s><span>${t}</span></div>`).join('')}</div>` : '';
     const buttons = level
       ? `${level.next !== null ? `<button class="nav first play" data-act="nextLevel"><b>NEXT LEVEL</b><span>${LEVELS[level.next].name}</span></button><div class="row"><button class="nav" data-act="restart">RETRY</button>` : `<button class="nav first play" data-act="restart"><b>RETRY</b><span>R</span></button><div class="row">`}<button class="nav" data-act="levelsOpen">LEVELS</button><button class="nav" data-act="menu">MAIN MENU</button></div>`

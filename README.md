@@ -31,9 +31,19 @@ Clipping the edge of a hazard while changing lanes slides you off it instead of 
 - **Perfect**: clear a whole sequence and collect its energy.
 - **OVERDRIVE**: doubled multiplier, triple-value orbs that fly to you, and you smash straight through hazards. Smashing and collecting make it last longer. It kicks in with a beat of hit-stop, then the road becomes a warp tunnel: light streaks, hex gates rushing past and an energy aura around the craft.
 - **Power-ups** float at the end of a breather, on the racing line: **Magnet** (every orb flies to you), **Double Score**, **Time Warp** (the world slows for six seconds), **Barrier** (a bubble that takes the next hit and keeps your combo) and **Overcharge** (OVERDRIVE ready on the spot). Active ones show beside the reactor gauge at the bottom of the screen, with the time they have left.
-- **Shield** (Classic): absorbs one hit and recharges after 16 seconds. A second hit before then ends the run. Daily gives you one shield with no recharge.
+- **Shield** (Classic): absorbs one hit and recharges after 16 seconds on Medium (Easy gives three, Hard none). A second hit before then ends the run. Daily gives you one shield with no recharge.
 
 Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 seconds, each hit costs 5), **Zen** (no damage) and **Daily Challenge** (one seeded course with a modifier, changing at midnight UTC).
+
+**Difficulty.** Pick **Easy**, **Medium** or **Hard** on the main menu, under the modes. It applies to Classic, Time Attack and Levels:
+
+| | Classic | Time Attack | FLUX |
+|---|---|---|---|
+| Easy | Slower, roomier, difficulty ramps up more gently, three shields recharging every 9 s | Hits cost 3 seconds | ×0.75 |
+| Medium | The mode as designed | Hits cost 5 seconds | ×1 |
+| Hard | Faster and denser from the start, no shield | Hits cost 8 seconds | ×1.4 |
+
+Each difficulty keeps its own best score. The Daily Challenge has no difficulty, so it stays the same for everyone, and Zen has none because nothing can stop you.
 
 ## Worlds and portals
 
@@ -65,6 +75,23 @@ Reach a themed world through a portal and you can start runs there from the Gara
 ## Levels
 
 Twenty-four fixed courses in two circuits: the first takes you through twelve worlds, the second through the four far worlds and then the old ones again, harder. Each one introduces or mixes hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
+
+**Each level is wilder than the last.** Later levels bend the road harder, make it sway, thump the camera with the music, and bring set pieces more often:
+
+| From level | Set piece |
+|---|---|
+| 1 | **Orb Rush**: a river of orbs across the road |
+| 2 | **Boost Lane**: pads that kick you forward |
+| 3 | **Surge**: hazards at their densest, double score |
+| 4 | **Corkscrew**: the road ahead twists through a full turn; ride the spiral of orbs |
+| 7 | **Hyperspeed**: 30% faster, double score |
+| 10 | **Stampede**: the heavy hazards all at once, double score |
+
+The last stretch of every level is a **Final Stretch**: double score to the line, with the music and lights turned up.
+
+They stay readable. The road under your craft is always level; only the road ahead twists. A corkscrew never has a hazard in it, and the road stays clear long enough for anything after it to turn upright before it reaches you. Hyperspeed spaces its hazards for the higher speed. The colour code never changes.
+
+**Hazards wear their world.** Every world dresses its blocks, pop-ups, crushers, rollers and wrecking balls in its own material: boardwalk planks on Sol Coast, coral in Coral Deep, carved sandstone in Red Sands, ice in Frostline, candy stripes in Sugar Rush, cracked gravestone in Grave Shift, basalt with lava seams in Caldera, temple stone and vines in Lost Canopy, marble in Cloudreach, riveted panels in Tranquility, lacquer and gold in Petal Pass, rusted plate with hazard stripes in Rustworks, circuit traces in Hexcore, and crystal in Prism Void. The glowing edges and floor markings keep the shared colour code, so a themed hazard still reads at a glance.
 
 ## Upgrades
 

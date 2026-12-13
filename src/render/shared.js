@@ -5,12 +5,12 @@ export const U = {
   uTime: { value: 0 }, uDist: { value: 0 }, uCurve: { value: new THREE.Vector2() },
   uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() },
   uFog: { value: new THREE.Color() },
-  uOD: { value: 0 }, uSpeed: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 },
+  uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
 };
 
 export const COMMON = /* glsl */ `
-  uniform float uTime, uDist, uOD, uSpeed, uBeat, uWarn;
+  uniform float uTime, uDist, uOD, uSpeed, uBeat, uWarn, uLevel;
   uniform vec3 uA, uB, uC, uFog;
   float hash(float n){ return fract(sin(n*127.1)*43758.5453); }
   float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -18,12 +18,16 @@ export const COMMON = /* glsl */ `
     return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x), mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x), f.y); }
 `;
 const VERT = /* glsl */ `
-  uniform vec2 uCurve; uniform float uMirror;
+  uniform vec2 uCurve; uniform float uMirror; uniform vec4 uTwist;
   varying float vDepth;
   // The world bends away from the player; at z = 0 the bend is zero, so collisions stay exact.
+  // uTwist: a corkscrew between depths x and y turning z radians, plus a gentle sway of w radians a metre.
+  // Both are zero at the player, so the road under you is always level.
   vec4 place(vec3 w){
     w.y *= uMirror;
     float d = max(0., -w.z); vDepth = d;
+    float L = max(1., uTwist.y - uTwist.x), an = uTwist.z*(smoothstep(0., 1., (d - uTwist.x)/L) - smoothstep(0., 1., -uTwist.x/L)) + uTwist.w*d;
+    if(an != 0.){ float c = cos(an), s = sin(an); w.xy = mat2(c, s, -s, c)*w.xy; }
     w.xy += uCurve * d * d;
     return projectionMatrix * viewMatrix * vec4(w, 1.);
   }

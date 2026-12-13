@@ -1,6 +1,6 @@
 // Headless checks: every course must be survivable, deterministic and sensibly balanced.
 import assert from 'node:assert';
-import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS, applyUpgrades, OD_TIERS } from '../src/core/config.js';
+import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS, applyUpgrades, OD_TIERS, withDiff, bestKey, fluxFor } from '../src/core/config.js';
 import { Sim } from '../src/game/sim.js';
 import { Bot } from '../src/game/bot.js';
 import { RNG } from '../src/core/rng.js';
@@ -140,5 +140,35 @@ console.log('ALL PASSED');
     console.log(`power-ups: ${JSON.stringify(pk)} in 12 x 8 km; a clean pilot collected ${got} in 12 ninety-second runs`);
     console.log(`bosses: ${tally.in} fights in 12 four-minute Classic runs, all brought down; new hazards per 40 runs: lasers ${seen.laser}, rollers ${seen.roller}, wrecking balls ${seen.pendulum}`); }
   console.log(`levels: ${n} level runs cleared, longest ${worst.toFixed(0)} s; clean-run energy share ${ratios.join(' ')}; new hazards per 40 runs: pits ${seen.pit}, crushers ${seen.crusher}, drops ${seen.drop}`);
+}
+// Endless difficulties: every guaranteed path stays clean on Easy and Hard, and Hard really is harder.
+{
+  const bad = []; let easyT = 0, hardT = 0;
+  for (const id of ['classic', 'time']) for (const dk of ['easy', 'hard']) for (let seed = 1; seed <= 30; seed++) {
+    const m = withDiff({ ...MODES[id], limit: MODES[id].limit ? 200 : 0 }, dk), r = run(m, seed * 977, 200, { useOD: seed % 2 === 0 }, [1 / 30, 1 / 60, 1 / 144][seed % 3]);
+    if (r.last) bad.push({ id, dk, seed, ...r.last });
+  }
+  assert.equal(bad.length, 0, `difficulty course not survivable ${JSON.stringify(bad.slice(0, 3))}`);
+  for (let i = 0; i < 20; i++) for (const dk of ['easy', 'hard']) { const r0 = new RNG(i), { sim } = run(withDiff({ ...MODES.classic }, dk), i * 13 + 1, 600, { err: 0.03, rand: () => r0.next() }); if (dk === 'easy') easyT += sim.time; else hardT += sim.time; }
+  assert(easyT > hardT * 1.3, `easy should last clearly longer than hard (${easyT.toFixed(0)} vs ${hardT.toFixed(0)})`);
+  assert.equal(withDiff({ ...MODES.daily }, 'hard').v0, MODES.daily.v0); assert.equal(withDiff({ ...MODES.zen }, 'easy').v0, MODES.zen.v0);
+  assert.equal(bestKey('classic', 'medium'), 'classic'); assert.equal(bestKey('classic', 'hard'), 'classic.hard'); assert.equal(bestKey('daily', 'hard'), 'daily');
+  assert(fluxFor({ score: 1e5, dist: 2000, mode: 'classic', diff: 'hard' }) > fluxFor({ score: 1e5, dist: 2000, mode: 'classic', diff: 'easy' }));
+  console.log(`difficulty: 120 Easy/Hard courses clean; a 3%-miss pilot lasts ${(easyT / 20).toFixed(0)} s on Easy, ${(hardT / 20).toFixed(0)} s on Hard`);
+}
+// Level set pieces: later levels have more kinds; a corkscrew never has a hazard inside its twist or the clear road after it.
+{
+  const kinds = new Set(); let twists = 0;
+  for (let i = 0; i < LEVELS.length; i++) {
+    const m = levelMode(i, 'medium'), g = new Generator(m, levelSeed(i));
+    g.ensure(m.length + 400);
+    for (const ph of g.phrases.filter((p) => p.event && p.event !== 'boss')) {
+      assert(m.events.includes(ph.event), `level ${i + 1} has ${ph.event} too early`); kinds.add(ph.event);
+      if (ph.twist) { twists++; const clear = g.obstacles.filter((o) => o.s + o.len > ph.twist.a - 5 && o.s < ph.twist.b + 60); assert.equal(clear.length, 0, `hazard inside corkscrew on level ${i + 1}`); }
+    }
+  }
+  assert(levelMode(0, 'medium').events.length < levelMode(23, 'medium').events.length && levelMode(0, 'medium').eventGap > levelMode(23, 'medium').eventGap);
+  assert.deepEqual([...kinds].sort(), ['boost', 'corkscrew', 'hyper', 'rush', 'stampede', 'surge']);
+  console.log(`set pieces: ${[...kinds].join(', ')} all appear; ${twists} corkscrews, all clear of hazards`);
 }
 console.log('ALL PASSED (with levels)');

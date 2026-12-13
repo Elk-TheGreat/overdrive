@@ -1,5 +1,5 @@
 // Achievements and the cosmetics they unlock. Every unlock is a feat of skill, never a grind.
-import { dailyKey, LEVELS, DIFF_ORDER, STAR_ORBS } from '../core/config.js';
+import { dailyKey, LEVELS, DIFF_ORDER, STAR_ORBS, bestKey } from '../core/config.js';
 import { WORLDS } from './worlds.js';
 
 const A = (id, name, desc, goal, value, reward = null) => ({ id, name, desc, goal, value, reward });
@@ -82,7 +82,7 @@ export class Progression {
 
   snapshot(sim, env, finished = false) {
     const s = sim.stats, day = this.d.daily[dailyKey()];
-    return { ...s, bestSmash: Math.max(s.bestSmash, sim.odSmash), score: Math.floor(sim.score), dist: sim.dist, time: sim.time, mode: sim.mode.id, env, route: sim.visited, finished, prevDaily: day ? day.score : 0 };
+    return { ...s, bestSmash: Math.max(s.bestSmash, sim.odSmash), score: Math.floor(sim.score), dist: sim.dist, time: sim.time, mode: sim.mode.id, diff: sim.mode.diff, env, route: sim.visited, finished, prevDaily: day ? day.score : 0 };
   }
   // Called during and after a run; returns achievements earned since the last call.
   check(run) {
@@ -98,7 +98,7 @@ export class Progression {
     return best;
   }
   commit(run) { // end of run: bests, totals, daily record
-    const d = this.d, t = d.totals, prev = d.best[run.mode] || { score: 0, dist: 0, time: 0, combo: 0, speed: 0 };
+    const d = this.d, t = d.totals, key = bestKey(run.mode, run.diff), prev = d.best[key] || { score: 0, dist: 0, time: 0, combo: 0, speed: 0 };
     t.runs++; t.time += run.time;
     for (const k of ['dist', 'orbs', 'prisms', 'near', 'perfect', 'smashes', 'overdrives', 'hits', 'score']) t[k] += run[k];
     for (const k of ['maxCombo', 'maxMult', 'maxSpeed', 'bestSmash', 'bestNearStreak']) t[k] = Math.max(t[k], run[k]);
@@ -110,7 +110,7 @@ export class Progression {
       const keys = Object.keys(d.daily).sort(); while (keys.length > 60) delete d.daily[keys.shift()];
     }
     if (run.mode === 'level') { this.save.write(); return { isBest: false, previous: 0 }; }
-    d.best[run.mode] = { score: Math.max(prev.score, run.score), dist: Math.max(prev.dist, run.dist), time: Math.max(prev.time, run.time), combo: Math.max(prev.combo, run.maxCombo), speed: Math.max(prev.speed, run.maxSpeed) };
+    d.best[key] = { score: Math.max(prev.score, run.score), dist: Math.max(prev.dist, run.dist), time: Math.max(prev.time, run.time), combo: Math.max(prev.combo, run.maxCombo), speed: Math.max(prev.speed, run.maxSpeed) };
     this.save.write();
     return { isBest, previous };
   }
