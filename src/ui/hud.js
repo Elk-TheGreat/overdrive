@@ -17,7 +17,7 @@ export class Hud {
         <div class="h-cbar"><i data-h="cbar"></i></div><div class="h-nbar"><i data-h="nbar"></i></div></div>
       <div class="h-od" data-h="od"><div class="h-odl"><span data-h="odl">OVERDRIVE</span><span class="h-shield" data-h="shield"></span></div>
         <div class="h-segs">${'<i></i>'.repeat(SEGS)}</div></div>
-      <div class="h-gate" data-h="gate"><div></div><div></div></div><div class="h-hint" data-h="hint"></div><div class="h-banner" data-h="banner"></div><div class="h-pops" data-h="pops"></div><div class="h-toasts" data-h="toasts"></div><div class="h-frame"></div>`;
+      <div class="h-gate" data-h="gate"><div></div><div></div></div><div class="h-hint" data-h="hint"></div><div class="h-banner" data-h="banner"></div><div class="h-bossbar" data-h="bossbar"><b data-h="bossname"></b><i><s data-h="bosshp"></s></i></div><div class="h-pops" data-h="pops"></div><div class="h-toasts" data-h="toasts"></div><div class="h-frame"></div>`;
     this.root = root; this.e = {}; this.c = {};
     root.querySelectorAll('[data-h]').forEach((n) => { this.e[n.dataset.h] = n; });
     this.segs = [...root.querySelectorAll('.h-segs i')];
@@ -35,6 +35,7 @@ export class Hud {
   update(sim, dt) {
     this.shown += (sim.score - this.shown) * (1 - Math.exp(-dt * 14)); if (sim.score - this.shown < 2) this.shown = sim.score;
     { const v = String(Math.floor(this.shown)), z = Math.max(0, 8 - v.length); if (this.c.score !== v) { this.c.score = v; this.e.score.innerHTML = `<i>${'0'.repeat(z)}</i>${v}`; } } this.bar('bestbar', this.best ? sim.score / this.best : 1);
+    { const b = sim.boss; this.cls(this.e.bossbar, 'on', !!b && !b.down); if (b) { this.txt('bossname', `${b.name}   ${b.hp} HITS LEFT`); const w = `${(b.hp / b.max) * 100}%`; if (this.c.bw !== w) { this.c.bw = w; this.e.bosshp.style.width = w; } } }
     this.txt('dist', fmt(sim.dist)); this.txt('sector', sim.mode.length ? `${WORLDS[sim.world].name}  ${Math.min(99, Math.floor((sim.dist / sim.mode.length) * 100))}%` : WORLDS[sim.world].name);
     this.txt('speed', String(Math.round(toKmh(sim.speed) / 3) * 3)); this.bar('sbar', (toKmh(sim.speed) - 250) / 1100);
     this.txt('mult', `x${sim.multTotal}`); this.txt('combo', String(sim.combo));
@@ -60,6 +61,7 @@ export class Hud {
     if (this.c.gate !== id) { this.c.gate = id; if (worlds) worlds.forEach((w, i) => { g.children[i].style.setProperty('--c', w.tint); g.children[i].innerHTML = `<b>${w.name}</b><span>${w.genre}</span>`; }); g.classList.toggle('show', !!worlds); }
     if (worlds && this.c.gside !== side) { this.c.gside = side; g.children[0].classList.toggle('on', side === 0); g.children[1].classList.toggle('on', side === 1); }
   }
+  struck() { const b = this.e.bossbar; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }
   bannerOn() { return performance.now() < this.bannerT; }
   banner(text, sub, kind = '', tint = '') {
     this.bannerT = performance.now() + 1050;

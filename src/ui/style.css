@@ -168,3 +168,8 @@ h1{letter-spacing:.06em}.h-banner b,.pop b{text-transform:uppercase}
 ::-webkit-scrollbar-button{display:none}
 .h-banner.event b{color:#ffd45c;text-shadow:0 0 .4em #ffb40088}.h-banner.event span{color:#fff4c8}
 .lvscroll{max-height:62vh}.lvscroll .circ:first-child{margin-top:0}
+.h-banner.boss b{color:#ff3b5c;text-shadow:0 0 .5em #ff003c99;animation:blink .25s steps(2) 4}.h-banner.boss span{color:#ffd0d8}
+@keyframes blink{50%{opacity:.25}}
+.h-bossbar{position:absolute;top:1.1em;left:50%;transform:translateX(-50%);width:min(34em,60vw);text-align:center;opacity:0;transition:opacity .3s}.h-bossbar.on{opacity:1}
+.h-bossbar b{font-family:var(--px);letter-spacing:.2em;font-size:.95em;color:#ff6b84;text-shadow:0 0 .4em #ff003c88}.h-bossbar i{display:block;height:.7em;margin-top:.35em;border:2px solid #ff6b84;background:#20040a99;padding:2px}.h-bossbar s{display:block;height:100%;background:repeating-linear-gradient(90deg,#ff3b5c 0 .5em,#ff8a9c .5em .6em);transition:width .25s;text-decoration:none}
+.h-bossbar.hit i{animation:bhit .3s}@keyframes bhit{0%{background:#fff;transform:scale(1.06)}}

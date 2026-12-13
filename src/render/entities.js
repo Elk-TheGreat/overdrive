@@ -88,6 +88,19 @@ export class Entities {
           gl_FragColor = vec4(charged(c), clamp(a,0.,1.)*f);
         }`,
     }, { order: 4 });
+    // Rollers and wrecking balls: big faceted spheres. iSpin.x = radius, .y = roll angle, .z = cable top (0 none)
+    this.ball = new Instances(faceted(new THREE.IcosahedronGeometry(1, 0)), { iPos: 4, iSpin: 4 }, 40);
+    addMesh(scene, this.ball.geo, {
+      vs: /* glsl */ `attribute vec4 iPos, iSpin; attribute vec3 bary; varying vec3 vB, vN; varying float vK;
+        void main(){ vB = bary; vK = iSpin.w; float a = iSpin.y, c = cos(a), s = sin(a); mat2 m = mat2(c,s,-s,c);
+          vec3 q = position; q.yz = m*q.yz; vN = normal; vN.yz = m*vN.yz; q *= iSpin.x;
+          if(iSpin.w > .5){ q.xy += position.xy*.0; } gl_Position = place(iPos.xyz + q); }`,
+      fs: HAZ + /* glsl */ `varying vec3 vB, vN; varying float vK;
+        void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.8+.035, vB); float nr = near(50., 150.), e = mix(.3, 1.-min(l.x,min(l.y,l.z)), nr);
+          vec3 n = mix(vec3(0.,0.,1.), normalize(vN), nr); float core = smoothstep(.22,.0,length(vB-.3333));
+          vec3 c = HOT*.30 + HOT*(.5+.5*n.y)*(.5+.5*n.y)*.25 + mix(HOT,vec3(1.),.3)*e*2.0 + HOT*core*(1.+uBeat*.3)*1.2*nr + HOT*(1.-nr)*.25;
+          gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); }`,
+    });
     // Movers: spinning caltrops.
     this.mover = new Instances(faceted(new THREE.OctahedronGeometry(1)), { iPos: 4 }, 24);
     addMesh(scene, this.mover.geo, {
@@ -125,7 +138,7 @@ export class Entities {
           vec3 q = position*iLook.x; q.xz = m*q.xz; vN = normal; vN.xz = m*vN.xz; gl_Position = place(iPos.xyz + q); }`,
       fs: /* glsl */ `varying vec3 vB, vN; varying vec4 vL;
         void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.6+.03, vB); float nr = near(35., 110.), e = mix(.35, 1.-min(l.x,min(l.y,l.z)), nr);
-          vec3 tint = mix(vec3(.06,.72,1.), vec3(1.,.14,.62), vL.y); tint = mix(tint, vec3(1.,.97,1.), uOD*.6);
+          vec3 tint = vL.y > 1.5 ? vec3(1.,.70,.12) : mix(vec3(.06,.72,1.), vec3(1.,.14,.62), vL.y); tint = mix(tint, vec3(1.,.97,1.), uOD*.6);
           float f = mix(.75, .5+.5*normalize(vN).z, nr); vec3 c = tint*(.12 + f*f*.6) + mix(tint,vec3(1.),.25)*e*.6 + vec3(.12)*pow(max(f,0.),6.)*nr;
           gl_FragColor = vec4(fog(c*mix(.55, 1., near(60., 200.)), 290.), 1.); }`,
     });
@@ -137,7 +150,7 @@ export class Entities {
       fs: /* glsl */ `varying vec2 vU; varying vec4 vL;
         void main(){ float r = length(vU); float a = exp(-r*r*5.)*.20*near(60., 200.);
           if(vL.y > .5){ float an = atan(vU.y,vU.x)+uTime*1.5; a += smoothstep(.07,.0,abs(r-.72))*step(.3,fract(an*.955))*1.1; }
-          vec3 tint = mix(vec3(.1,.75,1.), vec3(1.,.2,.8), vL.y); gl_FragColor = vec4(tint*a*smoothstep(1.,.8,r)*exp(-vDepth*vDepth/62500.)*(1.+uOD*.5), 1.); }`,
+          vec3 tint = vL.y > 1.5 ? vec3(1.,.72,.15) : mix(vec3(.1,.75,1.), vec3(1.,.2,.8), vL.y); gl_FragColor = vec4(tint*a*smoothstep(1.,.8,r)*exp(-vDepth*vDepth/62500.)*(1.+uOD*.5), 1.); }`,
     }, { order: 5 });
     this.y = { y0: 0, y1: 0, k: 1 };
   }
@@ -149,13 +162,13 @@ export class Entities {
   }
 
   update(sim, time) {
-    const { solid, field, mover, mark, core, halo } = this, y = this.y;
-    for (const i of [solid, field, mover, mark, core, halo]) i.reset();
+    const { solid, field, mover, mark, core, halo, ball } = this, y = this.y;
+    for (const i of [solid, field, mover, mark, core, halo, ball]) i.reset();
     const put = (inst, x, yy, z, w, a, b, c, kind) => { const i = inst.next(); if (i >= 0) { inst.set('iPos', i, x, yy, z, w); inst.set('iSize', i, a, b, c, kind); } };
     for (const o of sim.gen.obstacles) {
       if (o.dead) continue;
       const ds = o.s - sim.dist; if (ds > 335) break;
-      const z = -ds, x = obstacleX(o, ds); obstacleY(o, ds, y);
+      const z = o.roll ? -ds * (1 + o.roll) : -ds, x = obstacleX(o, ds); obstacleY(o, ds, y); // rollers are drawn twice as far out and close twice as fast
       const w = o.hw * 2, h = y.y1 - y.y0;
       if (o.type === 'low' || o.type === 'high') {
         put(field, x, y.y0, z, 0, w, h, o.len, o.type === 'low' ? 3 : 4);
@@ -163,6 +176,16 @@ export class Entities {
       } else if (o.type === 'mover') {
         const i = mover.next(); if (i >= 0) mover.set('iPos', i, x, 1.42, z - o.len / 2, o.id);
         put(mark, x, 0, z - o.len / 2, 1, 4.4, 1, 5, 0);
+      } else if (o.type === 'roller') {
+        const i = ball.next(); if (i >= 0) { ball.set('iPos', i, x, 1.45, z - o.len / 2, 0); ball.set('iSpin', i, 1.65, ((sim.dist + ds * 2) * -0.6) % 6.2832, 0, 0); }
+        put(mark, x, 0, -ds - o.len / 2, 1, 4.2, 1, 5, 0);
+      } else if (o.type === 'pendulum') {
+        const i = ball.next(); if (i >= 0) { ball.set('iPos', i, x, 1.6, z - o.len / 2, 0); ball.set('iSpin', i, 1.45, (time * 0.6) % 6.2832, 0, 1); }
+        put(solid, x, 3.0, z - o.len / 2 + 0.06, 0, 0.12, 9, 0.12, 2); // the cable
+        put(mark, x, 0, z - o.len / 2, 1, 4.2, 1, 5, 0);
+      } else if (o.type === 'laser') {
+        put(field, x, y.y0, z, 0, w, h, o.len, 3); put(field, x, 0.45, z, 0, w, 0.08, 0.08, 3); // a jump field with a bright beam through it
+        put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, 1);
       } else if (o.type === 'pit') {
         put(solid, x, 0, z, 0, w, 0.05, o.len, 6);
         put(field, x, 0, z, 0, w, 0.42, 0.12, 3); put(field, x, 0, z - o.len + 0.12, 0, w, 0.7, 0.12, 3); // light curtains on both edges
@@ -172,7 +195,7 @@ export class Entities {
         if (h > 0.4) put(mark, x, 0, z - o.len / 2, 1, 4.2, 1, o.len + 4.5, 0);
       }
       // Telegraph where a moving hazard will actually be.
-      if (o.type === 'mover' || o.type === 'popup' || o.type === 'crusher' || o.type === 'drop') { const len = Math.min(9, sim.speed * 0.14); put(mark, o.x, 0, z - o.len / 2, Math.min(1, Math.max(0, (o.settle1 * 1.5 - ds) / (o.settle1 * 0.4))), 2.0, 1, len, 5); }
+      if (o.type === 'mover' || o.type === 'popup' || o.type === 'crusher' || o.type === 'drop' || o.type === 'roller' || o.type === 'pendulum' || o.type === 'laser') { const len = Math.min(9, sim.speed * 0.14); put(mark, o.x, 0, z - o.len / 2, Math.min(1, Math.max(0, (o.settle1 * 1.5 - ds) / (o.settle1 * 0.4))), 2.0, 1, len, 5); }
     }
     for (const b of sim.gen.pads) { const ds = b.s - sim.dist; if (ds > 300) break; if (ds > -4) put(mark, b.x, 0, -ds + 1.6, b.got ? 0.25 : 1, 2.4, 1, 3.2, 6); }
     for (const o of sim.gen.orbs) {
@@ -180,9 +203,9 @@ export class Entities {
       const ds = o.s - sim.dist; if (ds > 300) break;
       const i = core.next(); if (i < 0) break; halo.next();
       const s = (o.prism ? 1.9 : 1) * Math.min(1, (300 - ds) / 40), bob = o.prism ? Math.sin(time * 3 + o.id) * 0.12 : 0;
-      core.set('iPos', i, o.px, o.py + bob, -ds, o.id * 0.35); core.set('iLook', i, s, o.prism ? 1 : 0, 0, 0);
-      halo.set('iPos', i, o.px, o.py + bob, -ds, 0); halo.set('iLook', i, s, o.prism ? 1 : 0, 0, 0);
+      core.set('iPos', i, o.px, o.py + bob, -ds, o.id * 0.35); core.set('iLook', i, s * (o.strike ? 1.7 : 1), o.strike ? 2 : o.prism ? 1 : 0, 0, 0);
+      halo.set('iPos', i, o.px, o.py + bob, -ds, 0); halo.set('iLook', i, s * (o.strike ? 1.7 : 1), o.strike ? 2 : o.prism ? 1 : 0, 0, 0);
     }
-    for (const i of [solid, field, mover, mark, core, halo]) i.commit();
+    for (const i of [solid, field, mover, mark, core, halo, ball]) i.commit();
   }
 }

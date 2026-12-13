@@ -25,7 +25,7 @@ Clipping the edge of a hazard while changing lanes slides you off it instead of 
 ## How it works
 
 - **Colour tells you what to do.** Magenta: go around. Cyan: jump. Violet: slide.
-- **Hazards**: blocks, walls, movers that drift then lock into a lane, pop-ups, shifting gates, **pits** (cyan-rimmed gaps to jump), **crushers** that slide in from the side, and **drops** that fall from the sky. Every moving hazard settles well before it reaches you, and every course is tested to be survivable.
+- **Hazards**: blocks, walls, movers that drift then lock into a lane, pop-ups, shifting gates, **pits** (cyan-rimmed gaps to jump), **crushers** that slide in from the side, **drops** that fall from the sky, **rollers** that rush in at double speed, **wrecking balls** that swing across lanes on a cable before they hang still, and **laser sweeps** that slide in low (jump them). Every moving hazard settles well before it reaches you, and every course is tested to be survivable.
 - **Energy orbs** build your combo and the OVERDRIVE meter. If you stop collecting, the combo fades one tier at a time.
 - **Near misses** pay big. Leave a hazard's path at the last instant, or shave past its edge.
 - **Perfect**: clear a whole sequence and collect its energy.
@@ -51,6 +51,10 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 
 **Events.** Between portals the road stages a set piece, announced a moment before it starts: **Orb Rush** (a river of orbs across the whole road), **Surge** (hazards at their densest, double score while it lasts) and **Boost Lane** (pads that kick you forward). Clear one cleanly for a bonus.
 
+**Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut** or **The Hydra**. It throws three waves of its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 18 and 24 end in a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
+
+**Songs** run about two minutes before they repeat, with a hook variation, a breakdown and a build back into the drop.
+
 Reach a themed world through a portal and you can start runs there from the Garage. Hexcore, Prism Void and Blackline unlock as starting points through achievements.
 
 ## Levels
@@ -63,7 +67,7 @@ Every run earns **FLUX**, and new level stars earn a bonus. Spend it on five upg
 
 ## Unlocks
 
-The 26 achievements unlock starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
+The 29 achievements unlock starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
 
 ## Good to know
 

@@ -95,11 +95,12 @@ console.log('ALL PASSED');
 {
   const seen = {};
   for (let seed = 1; seed <= 40; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(6000); for (const o of s.gen.obstacles) seen[o.type] = (seen[o.type] || 0) + 1; }
-  for (const t of ['pit', 'crusher', 'drop']) assert.ok(seen[t] > 20, `${t} never generated`);
+  for (const t of ['pit', 'crusher', 'drop', 'roller', 'pendulum', 'laser']) assert.ok(seen[t] > 20, `${t} never generated`);
   let n = 0, worst = 0; const ratios = [];
   for (let i = 0; i < LEVELS.length; i++) for (const d of DIFF_ORDER) for (const dt of [1 / 30, 1 / 60, 1 / 144]) {
     const s = new Sim(levelMode(i, d), levelSeed(i), LEVELS[i].world), b = new Bot();
-    let hits = 0; while (s.alive && !s.over && s.time < 400) { b.update(s); s.update(dt); for (const e of s.events) if (e.type === 'hit' || e.type === 'death') hits++; s.events.length = 0; }
+    let hits = 0, downs = 0; while (s.alive && !s.over && s.time < 400) { b.update(s); s.update(dt); for (const e of s.events) { if (e.type === 'hit' || e.type === 'death') hits++; if (e.type === 'bossDown') downs++; } s.events.length = 0; }
+    if (LEVELS[i].boss != null) assert.equal(downs, 1, `level ${i + 1} ${d}: the boss was not brought down`);
     assert.ok(s.finished && hits === 0, `level ${i + 1} ${d} not cleared (${hits} hits at ${s.dist | 0} m)`);
     worst = Math.max(worst, s.time); n++;
     if (dt === 1 / 60 && d === 'medium') { ratios.push((s.stats.orbs / s.gen.orbTotal).toFixed(2)); assert.ok(s.stats.orbs >= s.gen.orbTotal * STAR_ORBS, `level ${i + 1}: clean run collects ${s.stats.orbs}/${s.gen.orbTotal}`); }
@@ -107,6 +108,12 @@ console.log('ALL PASSED');
   // identical layout every time
   const lay = (i) => { const s = new Sim(levelMode(i, 'medium'), levelSeed(i)); s.gen.ensure(2000); return s.gen.obstacles.map((o) => `${o.type}${o.s.toFixed(2)}`).join(); };
   assert.equal(lay(4), lay(4));
+  // bosses: one turns up about a minute into Classic, every kind is beatable, and a clean pilot beats them all
+  { const tally = { in: 0, down: 0, kinds: new Set() };
+    for (let seed = 1; seed <= 12; seed++) { const { ev, sim } = run(MODES.classic, seed, 240); tally.in += ev.bossIn || 0; tally.down += ev.bossDown || 0; }
+    for (let seed = 1; seed <= 3; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(40000); for (const p of s.gen.phrases) if (p.boss) tally.kinds.add(p.boss.kind); }
+    assert.ok(tally.in >= 12, `bosses appeared ${tally.in} times in 12 four-minute runs`); assert.equal(tally.down, tally.in, 'a clean pilot should bring every boss down'); assert.equal(tally.kinds.size, 3);
+    console.log(`bosses: ${tally.in} fights in 12 four-minute Classic runs, all brought down; new hazards per 40 runs: lasers ${seen.laser}, rollers ${seen.roller}, wrecking balls ${seen.pendulum}`); }
   console.log(`levels: ${n} level runs cleared, longest ${worst.toFixed(0)} s; clean-run energy share ${ratios.join(' ')}; new hazards per 40 runs: pits ${seen.pit}, crushers ${seen.crusher}, drops ${seen.drop}`);
 }
 console.log('ALL PASSED (with levels)');

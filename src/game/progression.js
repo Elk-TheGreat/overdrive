@@ -30,7 +30,10 @@ export const ACHIEVEMENTS = [
   A('voyager', 'VOYAGER', 'Visit 8 worlds in one run', 8, (r) => r.worlds, ['orb', 'star']),
   A('campaign', 'CAMPAIGN', `Finish all ${LEVELS.length} levels`, LEVELS.length, (_, s) => LEVELS.filter((l, i) => DIFF_ORDER.some((k) => s.levels[i]?.[k]?.stars?.[0])).length),
   A('ace', 'ACE', 'Earn all three stars on a Hard level', 1, (_, s) => (Object.values(s.levels).some((l) => l.hard?.stars?.every(Boolean)) ? 1 : 0)),
-  A('tourist', 'GRAND TOUR', 'Race in all twelve worlds', 12, (_, s) => s.envs.length, ['od', 'solar']),
+  A('tourist', 'GRAND TOUR', `Race in all ${Object.keys(WORLDS).length} worlds`, Object.keys(WORLDS).length, (_, s) => s.envs.length, ['od', 'solar']),
+  A('slayer', 'GIANT SLAYER', 'Bring down a boss', 1, (r) => r.bosses || 0),
+  A('titan', 'TITAN FALL', 'Bring down two bosses in one run', 2, (r) => r.bosses || 0),
+  A('showtime', 'SHOWTIME', 'Clear 6 events in one run', 6, (r) => r.events || 0),
 ];
 
 export const ITEMS = {

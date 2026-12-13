@@ -82,7 +82,7 @@ class Game {
   restart() { if (this.level) this.playLevel(this.level.i, this.level.diff); else this.play(); }
   run(mode, seed, world) {
     const d = this.save.data, id = mode.id, lv = this.level;
-    this.sim = new Sim(mode, seed, world); this.bot = null; this.state = 'play'; this.ui.show(null); document.body.classList.add('racing');
+    this.sim = new Sim(mode, seed, world); if (this.audio.music) this.audio.music.boss = false; this.bot = null; this.state = 'play'; this.ui.show(null); document.body.classList.add('racing');
     const best = lv ? this.prog.levelBest(lv.i, lv.diff) : this.prog.bestFor(id); this.best = best.score; this.beaten = false; this.earned = []; this.checkT = 0; this.tickN = 11; this.slowT = 0; this.lastHint = null;
     this.env = world; if (!d.envs.includes(world)) d.envs.push(world);
     this.gateNear = 0; this.view.reset(); this.view.env.set(this.env); this.view.env.floor.u.uPB.value = best.dist > 60 ? best.dist : -1;
@@ -147,13 +147,17 @@ class Game {
         case 'overdrive': a.overdrive(); break; case 'odend': a.odend(); break; case 'ready': a.ready_(); break; case 'smash': a.smash(e.n, pan); break;
         case 'warn': a.warn(e.o.type === 'mover' || e.o.type === 'crusher' ? 'mover' : e.o.type === 'popup' || e.o.type === 'drop' ? 'popup' : 'shift', Math.max(-0.9, Math.min(0.9, e.x / 5))); break;
         case 'jump': a.jump(); break; case 'land': a.land(); break; case 'slide': a.slide(); break; case 'lane': a.lane(e.dir); break; case 'scrape': a.scrape(e.side * -0.7); break;
-        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'portal': a.portal(); a.music.travel(e.world); break;
+        case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'bossIn': a.bossIn(); a.music.boss = true; break; case 'finish': a.music.boss = false; break; case 'strike': a.strike(); break; case 'bossDown': a.bossDown(); a.music.boss = false; break; case 'bossEscape': a.odend(); a.music.boss = false; break; case 'portal': a.portal(); a.music.travel(e.world); break;
       }
       switch (e.type) {
         case 'orb': if (e.prism) h.pop('PRISM', `+${fmt(e.pts)}`, sx, sy, 'prism'); break;
         case 'near': h.pop(e.streak > 1 ? `NEAR MISS x${e.streak}` : 'NEAR MISS', `+${fmt(e.pts)}`, sx + e.side * innerWidth * 0.06, sy, 'near'); break;
         case 'mult': if (e.up) h.bump('mult'); break;
         case 'perfect': h.pop('PERFECT', `+${fmt(e.pts)}`, innerWidth / 2, innerHeight * (h.bannerOn() ? 0.44 : 0.3), 'perfect'); break;
+        case 'bossIn': h.banner('WARNING', `${e.boss.name} APPROACHING`, 'boss', '#ff3b5c'); break;
+        case 'strike': h.struck(); break;
+        case 'bossDown': h.banner(`${e.boss.name} DOWN`, `+${fmt(e.pts)}`, 'event', '#ffd45c'); break;
+        case 'bossEscape': h.banner('IT GOT AWAY', `${e.boss.max - e.boss.hp} of ${e.boss.max} hits`, ''); break;
         case 'event': h.banner(EVENT_NAMES[e.name][0], EVENT_NAMES[e.name][1], 'event', '#ffd45c'); break;
         case 'eventEnd': h.banner(e.ok ? `${EVENT_NAMES[e.name][0]} CLEAR` : `${EVENT_NAMES[e.name][0]} OVER`, e.ok ? `+${fmt(e.pts)}  ${e.got} of ${e.of}` : `${e.got} of ${e.of}`, e.ok ? 'event' : '', e.ok ? '#ffd45c' : ''); break;
         case 'pad': h.bump('mult'); break;
@@ -169,7 +173,7 @@ class Game {
       }
       switch (e.type) { // controller vibration
         case 'hit': this.input.rumble(0.7, 220); break; case 'death': this.input.rumble(1, 450); break; case 'overdrive': this.input.rumble(0.45, 350); break;
-        case 'near': this.input.rumble(0.18, 70); break; case 'pad': this.input.rumble(0.3, 90); break; case 'portal': case 'finish': this.input.rumble(0.4, 220); break; case 'scrape': this.input.rumble(0.14, 60); break;
+        case 'near': this.input.rumble(0.18, 70); break; case 'pad': this.input.rumble(0.3, 90); break; case 'strike': this.input.rumble(0.5, 120); break; case 'bossDown': this.input.rumble(1, 600); break; case 'portal': case 'finish': this.input.rumble(0.4, 220); break; case 'scrape': this.input.rumble(0.14, 60); break;
       }
     }
     sim.events.length = 0;

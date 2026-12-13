@@ -102,6 +102,9 @@ export class Audio {
   }
   jump() { this.hit('whoosh', 0.24, { rate: 1.9 * jitter(0.06) }); this.note(this.root - 12, 0.09, 0.16, { type: 'triangle', to: this.root }); }
   pad() { this.hit('whoosh', 0.5, { rate: 1.6 }); [0, 7, 12].forEach((n, i) => this.note(this.root + 12 + n, 0.09, 0.14, { type: 'square', when: i * 0.035 })); }
+  bossIn() { this.hit('impact', 1); for (let i = 0; i < 4; i++) this.note(this.root + (i % 2 ? 6 : 0), 0.12, 0.3, { type: 'square', when: i * 0.32, to: this.root + (i % 2 ? 0 : 6) }); this.note(this.root - 24, 0.2, 1.4, { type: 'sawtooth', to: this.root - 12 }); }
+  strike() { this.hit('crunch', 0.8, { rate: 1.3 }); this.hit('impact', 0.6, { rate: 1.4 }); this.note(this.root + 24, 0.12, 0.25, { type: 'square', to: this.root + 12 }); }
+  bossDown() { this.hit('impact', 1.3, { rate: 0.6 }); this.hit('crash', 0.7, { rate: 0.6 }); this.hit('crunch', 1, { rate: 0.5, when: 0.1 }); this.best(); }
   land() { this.hit('softkick', 0.35, { rate: 1.5 }); }
   slide() { this.hit('whoosh', 0.34, { rate: 0.95 * jitter(0.06), cut: 2600 }); }
   lane(dir) { if (!this.limit('lane', 60)) this.hit('whoosh', 0.13, { rate: 2.3 * jitter(0.08), pan: dir * 0.35 }); }

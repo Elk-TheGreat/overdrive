@@ -2,7 +2,7 @@
 import {
   PLAYER, LANES, LANE_W, laneX, VIEW_AHEAD, SCORE, ENERGY, COMBO_TIERS, COMBO_TIME, OD, baseSpeed, toKmh,
 } from '../core/config.js';
-import { Generator, obstacleX, obstacleY } from './generator.js';
+import { BOSSES, Generator, obstacleX, obstacleY } from './generator.js';
 import { Deck, portalAt } from './worlds.js';
 
 const STEP = 1 / 120;
@@ -14,7 +14,7 @@ export class Sim {
   constructor(mode, seed, world = 'meridian') {
     this.mode = mode; this.world = world; this.visited = [world]; this.deck = new Deck(seed); this.lastDir = 1;
     this.gen = new Generator(mode, seed);
-    this.events = [];
+    this.events = []; this.boss = null;
     this.time = 0; this.dist = 0; this.boost = 0.35; this.speed = mode.v0 * 1.35;
     this.timeLeft = mode.limit || 0;
     this.p = { x: 0, y: 0, vx: 0, vy: 0, lane: 2, ground: true, slide: 0, slideHeld: false, jumpBuf: 0, mouse: null, h: PLAYER.height };
@@ -26,7 +26,7 @@ export class Sim {
     this.odTime = mode.odTime || OD.time; this.odMax = mode.odMax || OD.maxTime; this.comboTime = mode.comboTime || COMBO_TIME; this.magnet = mode.magnet || 1;
     if (mode.length) this.portal = { s: mode.length, worlds: [world, world], finish: true }; else this.nextPortal();
     this.stats = {
-      orbs: 0, prisms: 0, near: 0, dodges: 0, perfect: 0, smashes: 0, bestSmash: 0, overdrives: 0, hits: 0, maxCombo: 0,
+      orbs: 0, prisms: 0, bosses: 0, events: 0, near: 0, dodges: 0, perfect: 0, smashes: 0, bestSmash: 0, overdrives: 0, hits: 0, maxCombo: 0,
       maxMult: 1, worlds: 1, maxSpeed: 0, jumps: 0, slides: 0, nearStreak: 0, bestNearStreak: 0, cleanDist: 0,
     };
     this.gen.ensure(VIEW_AHEAD);
@@ -197,15 +197,19 @@ export class Sim {
     }
     this.surge = false;
     for (const ph of this.gen.phrases) { // announce events ahead of time; a surge doubles the score inside it
-      if (ph.s - this.speed * 1.9 > this.dist) break;
+      if (ph.s - this.speed * (ph.boss ? 2.6 : 1.9) > this.dist) break;
       if (!ph.event) continue;
-      if (!ph.told) { ph.told = true; this.emit('event', { name: ph.event }); }
+      if (!ph.told) { ph.told = true; if (ph.boss) { this.boss = { ...ph.boss, max: ph.boss.hp, name: BOSSES[ph.boss.kind].name, down: false, ph }; this.emit('bossIn', { boss: this.boss }); } else this.emit('event', { name: ph.event }); }
       if (ph.event === 'surge' && this.dist >= ph.s && this.dist < ph.end) this.surge = true;
     }
     for (const ph of this.gen.phrases) {
       if (ph.end > this.dist) break;
       if (ph.done) continue;
       ph.done = true;
+      if (ph.boss) {
+        if (this.boss && !this.boss.down) this.emit('bossEscape', { boss: this.boss });
+        this.boss = null; continue;
+      }
       if (ph.event) {
         const ok = ph.event === 'rush' ? ph.got >= ph.orbs * 0.85 : ph.event === 'boost' ? ph.padGot >= ph.pads - 1 : !ph.hit;
         if (ok) this.stats.events = (this.stats.events || 0) + 1;
@@ -250,10 +254,18 @@ export class Sim {
     if (o.phrase) o.phrase.got++;
     this.orbStreak++; this.orbT = 0.9; this.stats.orbs++;
     if (o.prism) this.stats.prisms++;
+    if (o.strike) this.strike(hot);
     const pts = this.addScore((o.prism ? SCORE.prism : SCORE.orb) * (hot ? OD.orbValue : 1));
     if (hot) this.extend(o.prism ? 0.8 : OD.orbExtend); else this.addEnergy(o.prism ? ENERGY.prism : ENERGY.orb);
     this.addCombo(o.prism ? 5 : 1, true);
     this.emit('orb', { o, pts, streak: this.orbStreak, prism: o.prism, hot });
+  }
+
+  strike(hot) { // a gold core flies into the boss
+    const b = this.boss; if (!b || b.down) return;
+    b.hp = Math.max(0, b.hp - (hot ? 2 : 1)); this.addScore(SCORE.strike);
+    this.emit('strike', { boss: b });
+    if (b.hp <= 0) { b.down = true; this.stats.bosses = (this.stats.bosses || 0) + 1; this.addEnergy(40); this.addCombo(10, true); this.emit('bossDown', { boss: b, pts: this.addScore(SCORE.boss) }); }
   }
 
   // ---- outcomes ----------------------------------------------------------

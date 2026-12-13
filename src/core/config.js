@@ -15,7 +15,7 @@ PLAYER.jumpVel = (4 * PLAYER.jumpHeight) / PLAYER.jumpTime;
 
 export const VIEW_AHEAD = 340;
 
-export const SCORE = { metre: 2, orb: 50, prism: 600, near: 250, smash: 200, perfect: 1500, portal: 1000, discover: 2500, pad: 300, event: 3000 };
+export const SCORE = { metre: 2, orb: 50, prism: 600, near: 250, smash: 200, perfect: 1500, portal: 1000, discover: 2500, pad: 300, event: 3000, strike: 800, boss: 25000 };
 export const ENERGY = { orb: 1.5, prism: 15, near: 6, perfect: 12, dodge: 0.6 };
 // Combo needed for each multiplier step (index 0 = x1).
 export const COMBO_TIERS = [0, 12, 30, 60, 105, 170, 260, 380];
@@ -62,38 +62,38 @@ export const DIFFS = {
   hard: { id: 'hard', name: 'HARD', tag: 'Faster and denser. No shield.', speed: 1.12, gap: 0.92, diff: 1300, shield: 0, regen: 0 },
 };
 export const DIFF_ORDER = ['easy', 'medium', 'hard'];
-const LV = (name, world, len, at, phrases, intro) => ({ name, world, len, at, phrases, intro });
+const LV = (name, world, len, at, phrases, intro, boss = null) => ({ name, world, len, at, phrases, intro, boss });
 export const LEVELS = [
   LV('FIRST LIGHT', 'meridian', 1300, 0, ['scatter', 'hurdles', 'ducks'], 'Go around magenta, jump cyan, slide under violet'),
   LV('LOW TIDE', 'coast', 1500, 150, ['scatter', 'hurdles', 'ducks', 'pits', 'weave'], 'New: pits. Jump the cyan-rimmed gaps'),
   LV('UNDERTOW', 'reef', 1700, 300, ['scatter', 'weave', 'movers', 'corridor', 'pits'], 'Movers drift, then lock into their lane'),
   LV('SANDSTORM', 'dune', 1900, 500, ['scatter', 'popups', 'needle', 'pits', 'hurdles'], 'Pop-ups rise from the road. Read the floor'),
   LV('WHITEOUT', 'frost', 2100, 700, ['weave', 'shifters', 'slalom', 'drops', 'ducks'], 'New: drops. Blocks fall from the sky'),
-  LV('SUGAR CRASH', 'candy', 2300, 900, ['mixed', 'crushers', 'scatter', 'hurdles', 'popups'], 'New: crushers slide in from the sides'),
+  LV('SUGAR CRASH', 'candy', 2600, 900, ['mixed', 'crushers', 'scatter', 'hurdles', 'popups'], 'Boss: the Warden. Grab the gold cores to strike', 0),
   LV('NIGHT SHIFT', 'haunt', 2500, 1100, ['drops', 'squeeze', 'popups', 'corridor', 'shifters'], 'The road closes in. Keep calm'),
   LV('MELTDOWN', 'caldera', 2700, 1400, ['pits', 'crushers', 'needle', 'movers', 'mixed'], 'Everything moves. Trust the telegraphs'),
   LV('OVERGROWN', 'canopy', 2900, 1700, ['slalom', 'drops', 'weave', 'corridor', 'crushers', 'pits'], 'Long weaves through the jungle'),
   LV('CORE BREACH', 'hexcore', 3100, 2000, ['movers', 'shifters', 'needle', 'squeeze', 'crushers', 'popups'], 'Tight gaps at speed'),
   LV('REFRACTION', 'prism', 3400, 2400, ['mixed', 'slalom', 'drops', 'pits', 'shifters', 'gauntlet'], 'Every hazard, mixed'),
-  LV('THE LINE', 'blackline', 3800, 2900, ['gauntlet', 'needle', 'crushers', 'drops', 'pits', 'squeeze', 'movers'], 'The end of the first circuit'),
+  LV('THE LINE', 'blackline', 3800, 2900, ['gauntlet', 'needle', 'crushers', 'drops', 'pits', 'squeeze', 'movers'], 'Boss: the Juggernaut. The end of circuit one', 1),
   // Circuit two: the four far worlds, then the old ones again, harder
-  LV('SKY HIGH', 'cloud', 3000, 1800, ['weave', 'pits', 'drops', 'slalom', 'hurdles', 'movers'], 'Circuit two. Islands, gaps and falling blocks'),
-  LV('LOW GRAVITY', 'lunar', 3200, 2000, ['hurdles', 'pits', 'shifters', 'needle', 'crushers', 'weave'], 'Jump, jump and jump again'),
-  LV('PETAL STORM', 'sakura', 3300, 2200, ['slalom', 'ducks', 'popups', 'corridor', 'mixed', 'drops'], 'Under the gates, round the pop-ups'),
-  LV('SCRAP HEAP', 'rust', 3400, 2400, ['crushers', 'squeeze', 'movers', 'drops', 'mixed', 'pits'], 'The yard closes in from both sides'),
+  LV('SKY HIGH', 'cloud', 3000, 1800, ['weave', 'pits', 'drops', 'slalom', 'hurdles', 'lasers'], 'New: laser sweeps. Jump the cyan beams'),
+  LV('LOW GRAVITY', 'lunar', 3200, 2000, ['hurdles', 'pits', 'shifters', 'needle', 'lasers', 'rollers'], 'New: rollers rush in at double speed'),
+  LV('PETAL STORM', 'sakura', 3300, 2200, ['slalom', 'ducks', 'popups', 'corridor', 'pendulums', 'drops'], 'New: wrecking balls swing, then hang still'),
+  LV('SCRAP HEAP', 'rust', 3400, 2400, ['crushers', 'squeeze', 'rollers', 'drops', 'pendulums', 'pits'], 'The yard closes in from both sides'),
   LV('NEON RERUN', 'meridian', 3500, 2600, ['needle', 'scatter', 'movers', 'shifters', 'gauntlet'], 'Back where it started. Faster'),
-  LV('RIPTIDE', 'coast', 3500, 2700, ['weave', 'pits', 'crushers', 'slalom', 'popups', 'hurdles'], 'Long weaves with nowhere to rest'),
+  LV('RIPTIDE', 'coast', 3500, 2700, ['weave', 'pits', 'crushers', 'slalom', 'popups', 'hurdles', 'rollers'], 'Boss: the Hydra rises from the surf', 2),
   LV('ABYSS', 'reef', 3600, 2800, ['movers', 'squeeze', 'corridor', 'drops', 'needle'], 'Deep water, tight walls'),
-  LV('MIRAGE', 'dune', 3600, 2900, ['popups', 'shifters', 'pits', 'mixed', 'crushers'], 'Nothing stays where it was'),
-  LV('AVALANCHE', 'frost', 3700, 3000, ['drops', 'slalom', 'ducks', 'needle', 'pits', 'gauntlet'], 'The sky keeps falling'),
+  LV('MIRAGE', 'dune', 3600, 2900, ['popups', 'shifters', 'pits', 'lasers', 'crushers', 'rollers'], 'Nothing stays where it was'),
+  LV('AVALANCHE', 'frost', 3700, 3000, ['drops', 'slalom', 'ducks', 'needle', 'pendulums', 'gauntlet'], 'The sky keeps falling'),
   LV('DEAD OF NIGHT', 'haunt', 3800, 3100, ['squeeze', 'shifters', 'popups', 'corridor', 'movers', 'drops'], 'Read every telegraph'),
-  LV('ERUPTION', 'caldera', 4000, 3300, ['gauntlet', 'crushers', 'pits', 'movers', 'mixed', 'drops'], 'Everything at once, at full heat'),
-  LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters'], 'The last run. Good luck'),
+  LV('ERUPTION', 'caldera', 4000, 3300, ['gauntlet', 'crushers', 'pits', 'rollers', 'lasers', 'drops'], 'Everything at once, at full heat'),
+  LV('LIGHTSPEED', 'blackline', 4400, 3600, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums'], 'Boss: the Warden returns. The last run', 0),
 ];
 export function levelMode(i, diff) {
   const L = LEVELS[i], D = DIFFS[diff];
   return {
-    id: 'level', name: `LEVEL ${i + 1}`, level: i, diff, length: L.len, phrases: L.phrases,
+    id: 'level', name: `LEVEL ${i + 1}`, level: i, diff, length: L.len, phrases: L.phrases, boss: L.boss,
     v0: (44 + i * 1.6) * D.speed, vMax: (68 + i * 3.4) * D.speed, vLen: 2600, diffOffset: Math.max(0, L.at + D.diff), diffLen: 4600, gapScale: D.gap,
     startEnergy: 40, shield: D.shield, regen: D.regen, lethal: true,
   };

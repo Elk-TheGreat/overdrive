@@ -38,10 +38,14 @@ const SONGS = {
 const MINOR = [0, 3, 5, 7, 10];
 const CHORD = { m: [0, 3, 7, 12], M: [0, 4, 7, 12], 5: [0, 7, 12, 19], 7: [0, 4, 7, 10], m9: [0, 3, 10, 14], M9: [0, 4, 11, 14] };
 export const SONG_NAMES = Object.fromEntries(Object.entries(SONGS).map(([k, v]) => [k, v.name]));
-const FORM = 'AABACCBA'; // sections of SEC bars, short because a world lasts ten to twenty seconds
+// Sections of SEC bars: A and B the main hooks, C a variation, D a breakdown, U a build back into the drop.
+// Sixteen sections, so a song runs about two minutes before it comes round again.
+const FORM = 'AABACCBADUCCBACA', GFORM = 'AABACCBADUBBCCAB';
 const SEC = 4
 
 const KICK = { A: 'x...x...x...x...', B: 'x...x..x..x.x...', C: 'x..x..x...x.x..x' };
+// Moves each note of a melody one step up the song's scale: the C section's variation of its hook.
+const lift = (a, sc) => a.map((n) => { if (n === null) return null; const o = Math.floor(n / 12), pc = ((n % 12) + 12) % 12; let i = sc.findIndex((d) => d >= pc); if (i < 0) i = sc.length; return i + 1 < sc.length ? o * 12 + sc[i + 1] : (o + 1) * 12 + sc[(i + 1) % sc.length]; });
 const BASS = { A: [0, 3, 6, 10, 14], B: [0, 2, 6, 8, 11, 14], C: [0, 3, 6, 8, 10, 13] };
 
 export class Music {
@@ -66,6 +70,9 @@ export class Music {
     const oi = new Float32Array(9); for (const [n, v] of [[1, 1], [2, 0.7], [3, 0.45], [4, 0.35], [6, 0.2], [8, 0.16]]) oi[n] = v; this.organ = ctx.createPeriodicWave(new Float32Array(9), oi);
   }
   setSong(id) { this.song = SONGS[id] || SONGS.meridian; }
+  // During a boss fight the song loops its two hardest sections with the OVERDRIVE drums.
+  secOf(bar, form) { return this.boss ? (Math.floor(bar / SEC) % 2 ? 'B' : 'C') : form[Math.floor(bar / SEC) % form.length]; }
+  hookC(song) { return (song._c ||= [...lift(song.hooks.A.slice(0, 16), song.scale || MINOR), ...song.hooks.B.slice(16)]); }
   get key() { return this.song.key; }
   get scale() { return this.song.scale || MINOR; }
   travel(id) { // through a portal: the new song drops in on its first beat
@@ -117,7 +124,7 @@ export class Music {
     if (this.nextT < t - 0.3) this.nextT = t + 0.02; // resumed after being suspended
     if (t - (this.lastMix || 0) > 0.1) { this.lastMix = t; this.mix(); }
     while (this.nextT < t + ahead) {
-      this.tempo = this.style === 'zen' ? (this.song.drums ? this.song.bpm * 0.86 : 118) : this.song.bpm + (this.style === 'menu' ? -8 : (this.speed * 20 + this.od * 5) * (this.song.push ?? 1));
+      this.tempo = this.style === 'zen' ? (this.song.drums ? this.song.bpm * 0.86 : 118) : this.song.bpm + (this.style === 'menu' ? -8 : (this.speed * 20 + this.od * 5) * (this.song.push ?? 1) + (this.boss ? 6 : 0));
       if (this.song.drums) this.playGenre(this.step, this.nextT); else this.play(this.step, this.nextT); this.step++; this.nextT += 15 / this.tempo;
     }
   }
@@ -135,29 +142,31 @@ export class Music {
   }
 
   play(step, t) {
-    const { S, L, song } = this, i = this.intensity, od = this.od > 0.5, menu = this.style === 'menu', zen = this.style === 'zen';
-    const s16 = step % 16, bar = Math.floor(step / 16), sec = FORM[Math.floor(bar / SEC) % FORM.length], inSec = bar % SEC, sixteenth = 15 / this.tempo;
+    const { S, L, song } = this, i = this.intensity, od = this.od > 0.5 || this.boss, menu = this.style === 'menu', zen = this.style === 'zen';
+    const s16 = step % 16, bar = Math.floor(step / 16), part = menu || zen ? 'A' : this.secOf(bar, FORM), inSec = bar % SEC, sixteenth = 15 / this.tempo;
+    const brk = part === 'D', bld = part === 'U', sec = brk || bld ? 'A' : part;
+    if (bld) { this.build(step, t, inSec, s16, sixteenth); return; }
     const riff = song.riffs[sec], root = song.chords[sec][bar % 4], key = song.key;
-    const fill = inSec === SEC - 1 && s16 >= 8 && !menu && !zen && !od, turn = bar % 4 === 3;
+    const fill = inSec === SEC - 1 && s16 >= 8 && !menu && !zen && !od && !brk, turn = bar % 4 === 3;
 
     // --- drums
-    const kickHit = zen ? s16 % 8 === 0 : od ? s16 % 4 === 0 || (s16 === 14 && bar % 2) : KICK[sec][s16] === 'x' && !fill;
+    const kickHit = brk ? s16 % 8 === 0 : zen ? s16 % 8 === 0 : od ? s16 % 4 === 0 || (s16 === 14 && bar % 2) : KICK[sec][s16] === 'x' && !fill;
     if (kickHit) {
-      this.one(zen || menu ? S.softkick : S.kick, t, zen ? 0.8 : 0.95, L.drums);
+      this.one(zen || menu || brk ? S.softkick : S.kick, t, zen ? 0.8 : 0.95, L.drums);
       const d = this.duck.gain; d.cancelScheduledValues(t); d.setValueAtTime(zen ? 0.75 : 0.34, t); d.linearRampToValueAtTime(1, t + sixteenth * 3.1);
       this.beats.push(t);
     }
     if (inSec === 0 && s16 === 0 && (bar > 0 || this.arrived) && !zen) this.one(S.crash, t, menu ? 0.15 : 0.34, L.drums);
-    if (s16 === 4 || s16 === 12) this.one(S.clap, t, zen ? 0.3 : 0.85, L.perc);
+    if ((s16 === 4 || s16 === 12) && !brk) this.one(S.clap, t, zen ? 0.3 : 0.85, L.perc);
     if (fill) this.one(S.snare, t, 0.3 + (s16 - 8) * 0.07, L.perc, { rate: 1 + (s16 - 8) * 0.035 });
     if (bar % 8 === 7 && s16 === 0 && !menu && !zen) this.one(S.riser, t, 0.2, L.drums, { rate: (1.1 * this.tempo) / (60 * 4) });
     const swing = s16 % 2 ? sixteenth * 0.08 : 0;
-    if (s16 % 2 === 0 || (i > 0.25 && (s16 * 7 + bar) % 5 < 2) || od) this.one(S.hat, t + swing, (s16 % 4 === 2 ? 0.34 : 0.18) * (0.85 + Math.random() * 0.3), L.perc, { pan: s16 % 4 === 1 ? -0.3 : 0.18, rate: 0.96 + Math.random() * 0.08 });
+    if (brk ? s16 % 2 === 0 : s16 % 2 === 0 || (i > 0.25 && (s16 * 7 + bar) % 5 < 2) || od) this.one(S.hat, t + swing, (s16 % 4 === 2 ? 0.34 : 0.18) * (0.85 + Math.random() * 0.3), L.perc, { pan: s16 % 4 === 1 ? -0.3 : 0.18, rate: 0.96 + Math.random() * 0.08 });
     if (s16 % 4 === 2 && (i > 0.15 || menu)) this.one(S.openhat, t, zen ? 0.08 : 0.22, L.perc, { rate: 1.05 });
     if (i > 0.5 && turn && s16 >= 12) this.one(S.hat, t + sixteenth / 2, 0.2, L.perc, { rate: 1.1, pan: 0.35 }); // rolls
 
     // --- 808
-    if (!fill && (zen ? s16 === 0 || s16 === 10 : BASS[sec].includes(s16) || (od && s16 % 4 === 2))) {
+    if (!fill && (zen || brk ? s16 === 0 || (s16 === 10 && !brk) : BASS[sec].includes(s16) || (od && s16 % 4 === 2))) {
       const hop = s16 === 14 && bar % 2 ? 12 : s16 === 10 && i > 0.3 && bar % 4 === 1 ? 7 : 0, m = key + root + hop, f = mtof(m), e = this.bassEnv.gain, len = sixteenth * (zen ? 7 : 2.6);
       for (const o of [this.sub, this.saw]) { o.frequency.cancelScheduledValues(t); o.frequency.setTargetAtTime(f, t, s16 === 0 ? 0.004 : 0.018); }
       e.cancelScheduledValues(t); e.setTargetAtTime(zen ? 0.5 : 0.92, t, 0.004); e.setTargetAtTime(0, t + len * 0.6, len * 0.3);
@@ -172,7 +181,7 @@ export class Music {
     // --- pad: chord per bar, hollow and vowel-like
     if (s16 === 0) {
       const third = [0, 5, -5].includes(root) ? 3 : 4, dur = sixteenth * 15;
-      for (const [k, iv] of [0, third, 7, 12].entries()) for (const d of [-9, 8]) this.tone('sawtooth', key + 24 + root + iv, t, dur, 0.085, L.pad, { det: d + k, cut: zen ? 1300 : 900 + i * 900, att: dur * 0.2, q: 1.5 });
+      for (const [k, iv] of [0, third, 7, 12].entries()) for (const d of [-9, 8]) this.tone('sawtooth', key + 24 + root + iv, t, dur, brk ? 0.19 : 0.085, L.pad, { det: d + k, cut: zen ? 1300 : 900 + i * 900, att: dur * 0.2, q: 1.5 });
     }
     // --- arpeggio
     if (i > 0.28 || zen || od || menu) {
@@ -215,35 +224,51 @@ export class Music {
     else if (v === 'rumble') { this.tone('sine', m, t, x, gain * 1.2, L, { cut: 300 }); this.tone('sawtooth', m, t, x * 0.9, gain * 0.4, L, { cut: 240, q: 2 }); }
   }
   playGenre(step, at) {
-    const { S, L, song } = this, i = this.intensity, od = this.od > 0.5, menu = this.style === 'menu', zen = this.style === 'zen';
+    const { S, L, song } = this, i = this.intensity, od = this.od > 0.5 || this.boss, menu = this.style === 'menu', zen = this.style === 'zen';
     const s16 = step % 16, bar = Math.floor(step / 16), x = 15 / this.tempo, t = at + (s16 % 2 ? x * (song.swing || 0) : 0), key = song.key;
+    const part = menu || zen ? 'A' : this.secOf(bar, GFORM), brk = part === 'D';
+    if (part === 'U') { this.build(step, at, bar % SEC, s16, x, song); return; }
     const D = od && song.drums.od ? { ...song.drums, ...song.drums.od } : song.drums, vel = (p) => (p && p[s16] !== '.' ? +p[s16] / 9 : 0), last = (a, k) => { let n = 1; while (n < 8 && a[(k + n) % 32] === null) n++; return n; };
     const fill = bar % 4 === 3 && s16 >= 12 && !menu && !zen;
     // drums
-    const k = vel(D.k);
+    const k = brk ? 0 : vel(D.k);
     if (k && !(zen && s16 % 8)) {
       this.one(zen || menu ? S.softkick : S.kick, t, 0.95 * k, L.drums); if (s16 % 4 === 0) this.beats.push(t);
       if (k > 0.8) { const d = this.duck.gain; d.cancelScheduledValues(t); d.setValueAtTime(zen ? 0.8 : 0.45, t); d.linearRampToValueAtTime(1, t + x * 2.8); }
     }
     if (s16 === 0 && bar % 8 === 0 && (bar || this.arrived) && !zen) this.one(S.crash, t, menu ? 0.12 : 0.32, L.drums);
-    let v = vel(D.s); if (fill) v = Math.max(v, 0.4 + (s16 - 12) * 0.12); if (v) this.one(S[song.snare], t, v * (zen ? 0.35 : 0.85), L.perc);
-    if ((v = vel(D.h))) this.one(S[song.hat || 'hat'], t, v * 0.42 * (0.88 + Math.random() * 0.24), L.perc, { pan: s16 % 4 === 1 ? -0.3 : 0.2, rate: 0.96 + Math.random() * 0.08 });
-    if ((v = vel(D.o))) this.one(S.openhat, t, v * 0.3, L.perc, { rate: 1.05 });
-    if ((v = vel(D.p)) && song.perc) this.one(S[song.perc], t, v * 0.62, L.perc, { rate: [1, 1.34, 0.89, 1.12][(s16 * 5 + bar) % 4], pan: Math.sin(s16 * 2.1) * 0.5 });
-    if (song.perc2 && (v = vel(song.perc2[1]))) this.one(S[song.perc2[0]], t, v * 0.36, L.perc, { pan: 0.35 });
+    let v = brk ? 0 : vel(D.s); if (fill && !brk) v = Math.max(v, 0.4 + (s16 - 12) * 0.12); if (v) this.one(S[song.snare], t, v * (zen ? 0.35 : 0.85), L.perc);
+    if ((v = vel(D.h) * (brk ? (s16 % 4 === 2 ? 0.7 : 0) : 1))) this.one(S[song.hat || 'hat'], t, v * 0.42 * (0.88 + Math.random() * 0.24), L.perc, { pan: s16 % 4 === 1 ? -0.3 : 0.2, rate: 0.96 + Math.random() * 0.08 });
+    if ((v = vel(D.o)) && !brk) this.one(S.openhat, t, v * 0.3, L.perc, { rate: 1.05 });
+    if ((v = vel(D.p)) && song.perc && !brk) this.one(S[song.perc], t, v * 0.62, L.perc, { rate: [1, 1.34, 0.89, 1.12][(s16 * 5 + bar) % 4], pan: Math.sin(s16 * 2.1) * 0.5 });
+    if (song.perc2 && !brk && (v = vel(song.perc2[1]))) this.one(S[song.perc2[0]], t, v * 0.36, L.perc, { pan: 0.35 });
     // harmony
-    const [root, q] = song.chords[bar % 4], tones = CHORD[q], at32 = step % 32, sec = FORM[Math.floor(bar / SEC) % FORM.length] === 'B' ? 'B' : 'A';
-    const b = song.bass[at32]; if (b !== null && !(zen && s16 % 4)) this.bassNote(song.bassVoice, key + root + b, t, song.bassLen || last(song.bass, at32), 0.6);
-    if (s16 === 0 && (song.pad || zen)) for (const [n, iv] of tones.entries()) for (const d of [-9, 8]) this.tone('sawtooth', key + 24 + root + iv, t, x * 15, 0.14 * (song.pad || 0.8), L.pad, { det: d + n, cut: 1000 + i * 1200, att: x * 2.5, q: 0.9 });
-    if (song.comp && (v = vel(song.comp)) && !(zen && s16 % 4)) { if (song.compVoice === 'chug') this.voice('chug', key + 12 + root, t, 1, v * (menu ? 0.5 : 1), L.pad); else for (const iv of tones.slice(0, 3)) this.voice(song.compVoice, key + 24 + root + iv, t, 1, v * 0.62, L.pad); }
+    const [root, q] = song.chords[part === 'C' ? (bar + 2) % 4 : bar % 4], tones = CHORD[q], at32 = step % 32;
+    const hook = part === 'B' ? song.hooks.B : part === 'C' ? this.hookC(song) : song.hooks.A;
+    const b = brk ? (s16 === 0 ? 0 : null) : song.bass[at32]; if (b !== null && !(zen && s16 % 4)) this.bassNote(song.bassVoice, key + root + b, t, song.bassLen || last(song.bass, at32), 0.6);
+    if (s16 === 0 && (song.pad || zen || brk)) for (const [n, iv] of tones.entries()) for (const d of [-9, 8]) this.tone('sawtooth', key + 24 + root + iv, t, x * 15, 0.14 * (song.pad || 0.8) * (brk ? 1.6 : 1), L.pad, { det: d + n, cut: 1000 + i * 1200, att: x * 2.5, q: 0.9 });
+    if (song.comp && !brk && (v = vel(song.comp)) && !(zen && s16 % 4)) { if (song.compVoice === 'chug') this.voice('chug', key + 12 + root, t, 1, v * (menu ? 0.5 : 1), L.pad); else for (const iv of tones.slice(0, 3)) this.voice(song.compVoice, key + 24 + root + iv, t, 1, v * 0.62, L.pad); }
     // melody, with an echo, doubled by a lead in OVERDRIVE
-    const h = song.hooks[sec][at32];
+    const h = hook[at32];
     if (h !== null) {
-      const m = key + 24 + h + (song.key < 33 ? 12 : 0), n = last(song.hooks[sec], at32);
+      const m = key + 24 + h + (song.key < 33 ? 12 : 0) + (brk ? 12 : 0), n = last(hook, at32);
+      if (brk) { this.voice('soft', m, t, n, 0.5 * song.lead, L.bell); this.voice('soft', m, t + x * 6, n, 0.16 * song.lead, L.bell); return; }
       this.voice(song.hookVoice, m, t, n, 0.62 * song.lead, L.bell); if (song.hookVoice !== 'guitar') this.voice(song.hookVoice, m, t + x * 3, Math.min(n, 2), 0.13 * song.lead, L.bell);
       if (od || i > 0.7) for (const d of [-12, 11]) this.tone('sawtooth', m + 12, t, x * Math.min(n, 3), 0.11, L.lead, { det: d, cut: 2600 + i * 2500, sweep: 2, q: 2 });
     }
     if (song.arpVoice && (i > (song.arpMin ?? 0.08) || zen || menu) && !(zen && s16 % 2)) { const a = tones[song.arp[step % song.arp.length]]; this.voice(song.arpVoice, key + 36 + root + a, t, 1, (s16 % 4 === 0 ? 0.85 : 0.62), L.arp); }
+  }
+  // A build-up: the kick tightens from quarters to eighths, a snare roll speeds up, the bass pulses,
+  // and the last sixteenth falls silent before the drop.
+  build(step, t, inSec, s16, x, song = null) {
+    const { S, L } = this, key = this.song.key, root = song ? song.chords[0][0] : this.song.chords.A[0];
+    if (inSec === SEC - 1 && s16 >= 14) return;
+    if (inSec === 0 && s16 === 0) this.one(S.riser, t, 0.3, L.drums, { rate: (0.95 * this.tempo) / (60 * 4) });
+    if (s16 % (inSec < 2 ? 4 : 2) === 0) { this.one(S.kick, t, 0.8, L.drums); this.beats.push(t); }
+    const div = [4, 2, 1, 1][inSec], n = inSec * 16 + s16;
+    if (s16 % div === 0) this.one(S[song?.snare || 'snare'], t, 0.22 + (n / 64) * 0.6, L.perc, { rate: 1 + (n / 64) * 0.25 });
+    if (s16 % 2 === 0) this.tone('sawtooth', key + 12 + root, t, x * 1.2, 0.2 + inSec * 0.05, L.bass, { cut: 300 + n * 30, q: 3 });
+    if (s16 === 0) for (const iv of [0, 7, 12]) this.tone('sawtooth', key + 24 + root + iv, t, x * 15, 0.06, L.pad, { cut: 600 + inSec * 900, att: x * 6, q: 2 });
   }
   // Kick-synced pulse for the visuals.
   pulse() {

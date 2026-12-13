@@ -6,7 +6,7 @@ import { RNG } from '../core/rng.js';
 import { clearOfPortals, eventAt } from './worlds.js';
 
 export const NONE = 0, JUMP = 1, SLIDE = 2;
-const ACTION = { L: JUMP, J: JUMP, G: JUMP, H: SLIDE, K: SLIDE };
+const ACTION = { L: JUMP, J: JUMP, G: JUMP, Z: JUMP, H: SLIDE, K: SLIDE };
 const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 // Obstacle position and height when its front face is `ds` metres ahead of the player.
@@ -29,7 +29,8 @@ export function obstacleY(o, ds, out) {
 
 // Cell codes: B block, L low barrier (jump), H high gate (slide), M mover, P pop-up,
 // J gate that drops into a barrier, K barrier that lifts into a gate, G pit (jump), C crusher that
-// slides in from the side, D block that drops from the sky, '.' empty.
+// slides in from the side, D block that drops from the sky, R roller that rushes in at double speed,
+// W wrecking ball that swings across lanes before it hangs still, Z laser that sweeps in low (jump), '.' empty.
 const SHAPES = {
   B: { type: 'block', y0: 0, y1: 3.4, len: 1.6 },
   L: { type: 'low', y0: 0, y1: 0.95, len: 0.6 },
@@ -41,8 +42,11 @@ const SHAPES = {
   G: { type: 'pit', y0: -3, y1: 0.2, len: 6 },
   C: { type: 'crusher', y0: 0, y1: 3.0, len: 1.5 },
   D: { type: 'drop', y0: 0, y1: 3.4, len: 1.6, shift: 12 },
+  R: { type: 'roller', y0: 0, y1: 2.6, len: 2.4, roll: 1 },
+  W: { type: 'pendulum', y0: 0.15, y1: 3.0, len: 2.2 },
+  Z: { type: 'laser', y0: 0, y1: 0.9, len: 0.4 },
 };
-const MERGE = 'LHJKG';
+const MERGE = 'LHJKGZ';
 
 // [name, first distance, weight early, weight late]
 const PHRASES = [
@@ -51,8 +55,14 @@ const PHRASES = [
   ['mixed', 1300, 1.5, 3], ['slalom', 1700, 1, 2.4], ['popups', 1900, 1, 2.2],
   ['squeeze', 2200, 0.8, 1.5], ['shifters', 2400, 0.8, 2], ['gauntlet', 3000, 0.5, 4],
   ['pits', 900, 1.2, 1.8], ['crushers', 1500, 1, 2], ['drops', 1700, 1, 2],
+  ['lasers', 1000, 1.2, 1.8], ['rollers', 1300, 1, 2], ['pendulums', 1600, 1, 2],
 ];
-const EARLY = ['movers', 'popups', 'shifters', 'crushers', 'drops'];
+const EARLY = ['movers', 'popups', 'shifters', 'crushers', 'drops', 'rollers', 'pendulums'];
+export const BOSSES = [
+  { name: 'THE WARDEN', attacks: ['drops', 'lasers', 'drops', 'needle'] },
+  { name: 'THE JUGGERNAUT', attacks: ['rollers', 'crushers', 'rollers', 'scatter'] },
+  { name: 'THE HYDRA', attacks: ['pendulums', 'popups', 'movers', 'pendulums'] },
+];
 const NOT_ZEN = ['gauntlet', 'squeeze', 'slalom', 'needle', 'popups'];
 
 export class Generator {
@@ -60,7 +70,7 @@ export class Generator {
     this.mode = mode;
     this.rng = new RNG(seed);
     this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = []; this.pads = [];
-    this.ev = 0; this.lastEvent = '';
+    this.ev = 0; this.lastEvent = ''; this.bossN = 0; this.bossDone = false;
     this.nextId = 1;
     this.prev = { s: 0, end: 20, lane: 2, action: NONE };
     this.lastPhrase = '';
@@ -92,7 +102,14 @@ export class Generator {
     this.reward(this.mode.zen ? 2.2 : 1.35 - 0.55 * this.d, this.clampLane(this.rng.int(0, LANES - 1), 2));
   }
   nextPhrase() {
-    if (this.prev.end + this.v >= eventAt(this.ev)) { this.ev++; this.event(); return; }
+    const m = this.mode;
+    if (m.boss != null && !this.bossDone && this.prev.end >= m.length * 0.34) { this.bossDone = true; this.fight(m.boss); return; }
+    while (eventAt(this.ev) < this.prev.end - this.v * 3) this.ev++; // a long boss fight skips the slots it covered
+    if (this.prev.end + this.v >= eventAt(this.ev)) {
+      const k = this.ev++;
+      if (!m.zen && !m.length && k % 6 === 2) this.fight(this.bossN++ % BOSSES.length); else this.event();
+      return;
+    }
     const r = this.rng, d = this.d, at = this.prev.end + this.mode.diffOffset;
     const pool = PHRASES
       .filter(([n, min]) => n !== this.lastPhrase
@@ -154,6 +171,9 @@ export class Generator {
       } else if (c === 'P') { o.settle0 = v * 0.78; o.settle1 = v * 1.3; }
       else if (c === 'C') { o.slideIn = (Math.sign(o.x - laneX(lane)) || 1) * 9; o.settle0 = v * 0.55; o.settle1 = v * 1.25; } // never crosses the path lane
       else if (c === 'D') { o.settle0 = v * 0.62; o.settle1 = v * 1.3; }
+      else if (c === 'R') { o.settle0 = 0; o.settle1 = v * 1.5; } // only for the warning; the roll is drawn, the box never moves
+      else if (c === 'W') { o.amp = r.range(3, 5) * (r.chance(0.5) ? 1 : -1); o.freq = (Math.PI * 2) / (v * r.range(1.4, 1.8)); o.settle0 = v * 0.48; o.settle1 = v * 1.1; }
+      else if (c === 'Z') { o.slideIn = (Math.sign(o.x) || (r.chance(0.5) ? 1 : -1)) * 11; o.settle0 = v * 0.6; o.settle1 = v * 1.2; }
       else if (c === 'J' || c === 'K') { o.settle0 = v * 0.72; o.settle1 = v * 1.15; }
       i = j;
     }
@@ -189,9 +209,9 @@ export class Generator {
       this.orb(s, x, low + Math.max(hop(a, s), hop(b, s)));
     }
   }
-  orb(s, x, y, prism = false) {
+  orb(s, x, y, prism = false, strike = false) {
     if (!this.mode.length || s < this.mode.length) this.orbTotal = (this.orbTotal || 0) + 1;
-    this.orbs.push({ id: this.nextId++, s, x, y, prism, phrase: prism ? null : this.phrase, got: false, px: x, py: y, pull: 0 });
+    this.orbs.push({ id: this.nextId++, s, x, y, prism, strike, phrase: prism ? null : this.phrase, got: false, px: x, py: y, pull: 0 });
     if (this.phrase && !prism) this.phrase.orbs++;
   }
   // Breather between phrases: a flowing orb line, sometimes with a prism on a detour.
@@ -227,6 +247,32 @@ export class Generator {
     this.trail(this.prev, wp, dense);
     if (pad) { this.pads.push({ id: this.nextId++, s, x: laneX(lane), got: false, phrase: this.phrase }); this.phrase.pads++; }
     this.prev = wp; this.path.push(wp);
+  }
+  // A boss flies ahead of the road for three waves of attacks. Between waves it drops gold cores on the
+  // racing line: each one collected is a hit, and 70% of them bring it down.
+  fight(kind) {
+    this.begin('boss', 'boss');
+    const B = BOSSES[kind], ph = this.phrase; ph.boss = { kind, strikes: 0 };
+    this.reward(2.4, this.prev.lane);
+    for (let wave = 0; wave < 3; wave++) {
+      for (let i = 0; i < 2 + wave; i++) this[B.attacks[(i + wave) % B.attacks.length]](2);
+      for (let i = 0; i < 4; i++) { this.hop(this.step(1, i ? 1 : 0), 0.7); this.orb(this.prev.end, laneX(this.prev.lane), 0.95, false, true); ph.boss.strikes++; }
+    }
+    ph.boss.hp = Math.ceil(ph.boss.strikes * 0.7);
+    this.end();
+  }
+  rollers(n) {
+    for (let i = 0; i < n; i++) { const l = this.step(2), c = this.cells(1 + Math.floor(this.d * 1.8), l, 'R'); if (this.d > 0.4) for (let k = 0; k < LANES; k++) if (k !== l && c[k] === '.' && this.rng.chance(0.3)) c[k] = 'B'; this.row(c, l, { scale: 1.05 }); }
+  }
+  pendulums(n) {
+    for (let i = 0; i < n; i++) { const l = this.step(2), c = this.cells(1 + Math.floor(this.d * 1.4), l, 'W'); this.row(c, l, { scale: 1.15 }); }
+  }
+  lasers(n) {
+    for (let i = 0; i < n; i++) {
+      const l = this.step(1);
+      if (i % 2 && this.d > 0.2) this.row(this.cells(this.density(), l), l);
+      else this.row(this.fillWith(this.cells(Math.floor(this.d * 2.5), l), 'Z'), l, { scale: 1.05 });
+    }
   }
   rush() { // a river of orbs that sweeps across the whole road, with prisms on the turns
     const n = 9 + Math.round(this.d * 4);
@@ -349,7 +395,7 @@ export class Generator {
     }
   }
   gauntlet(n) {
-    for (let i = 0; i < n + 1; i++) this[this.rng.pick(['needle', 'mixed', 'movers', 'popups', 'shifters', 'weave', 'pits', 'crushers', 'drops'])](1);
+    for (let i = 0; i < n + 1; i++) this[this.rng.pick(['needle', 'mixed', 'movers', 'popups', 'shifters', 'weave', 'pits', 'crushers', 'drops', 'lasers', 'rollers', 'pendulums'])](1);
   }
   pits(n) { // gaps in the road: jump them. Wider trenches as it gets harder
     for (let i = 0; i < n; i++) {

@@ -5,6 +5,7 @@ import { Post } from './post.js';
 import { Environment, look } from './environment.js';
 import { Portals } from './portal.js';
 import { Entities } from './entities.js';
+import { Bosses } from './boss.js';
 import { Ship } from './ship.js';
 import { Particles, SHAPE } from './particles.js';
 import { toKmh } from '../core/config.js';
@@ -27,14 +28,15 @@ export const OD_STYLES = {
 };
 export const FX_STYLES = { sparks: SHAPE.spark, shards: SHAPE.shard, rings: SHAPE.ring, pixels: SHAPE.pixel };
 const CYAN = C('#2fe4ff'), MAG = C('#ff2f8e'), VIO = C('#9a5cff'), WHITE = C('#ffffff');
-const HAZ = { block: [MAG, MAG, WHITE], popup: [MAG, WHITE], wall: [MAG, VIO], mover: [MAG, WHITE, VIO], low: [CYAN, WHITE], high: [VIO, WHITE], pit: [CYAN, WHITE], crusher: [MAG, VIO, WHITE], drop: [MAG, WHITE] };
+const GOLD = new THREE.Color(1, 0.72, 0.15);
+const HAZ = { block: [MAG, MAG, WHITE], popup: [MAG, WHITE], wall: [MAG, VIO], mover: [MAG, WHITE, VIO], low: [CYAN, WHITE], high: [VIO, WHITE], pit: [CYAN, WHITE], crusher: [MAG, VIO, WHITE], drop: [MAG, WHITE], roller: [MAG, WHITE, VIO], pendulum: [MAG, WHITE], laser: [CYAN, WHITE] };
 
 export class View {
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.r.outputColorSpace = THREE.LinearSRGBColorSpace; // the composite pass encodes sRGB itself
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 1200);
-    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); this.ents = new Entities(this.scene); this.ship = new Ship(this.scene); this.parts = new Particles(this.scene);
+    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); this.ents = new Entities(this.scene); this.boss = new Bosses(this.scene); this.ship = new Ship(this.scene); this.parts = new Particles(this.scene);
     this.post = new Post(this.r);
     this.fx = { trauma: 0, flash: 0, flashC: WHITE, shock: 0, shockR: 9, punch: 0, hurt: 0, kick: 0, chroma: 0 };
     this.opt = { blur: 0.25, shake: 0.5, flash: 0.6, bloom: 0.45, fov: 66 };
@@ -66,7 +68,7 @@ export class View {
   shake(a) { this.fx.trauma = Math.min(1, this.fx.trauma + a); }
   flash(c, a) { this.fx.flashC = c; this.fx.flash = Math.max(this.fx.flash, a); }
   shock(a = 1) { this.fx.shock = a; this.fx.shockR = 0; }
-  reset() { this.dead = false; this.ship.reset(); this.parts.clear(); Object.assign(this.fx, { hurt: 0, trauma: 0, chroma: 0 }); this.env.floor.u.uPB.value = -1; }
+  reset() { this.dead = false; this.ship.reset(); this.boss.off(); this.parts.clear(); Object.assign(this.fx, { hurt: 0, trauma: 0, chroma: 0 }); this.env.floor.u.uPB.value = -1; }
   on(e, sim) {
     const p = sim.p, P = this.parts, y = p.y + 0.5, f = this.fx, fxs = this.fxShape;
     switch (e.type) {
@@ -120,6 +122,9 @@ export class View {
       case 'shield': P.emit(p.x, y, 0, 0, 0, 0, 0.6, CYAN, 1.2, 1.8, SHAPE.ring, 0); break;
       case 'land': P.burst(8, { x: p.x, y: 0.1, z: 0.2, w: 1.4, speed: 4, back: 8, life: 0.3, colors: [U.uA.value.clone()], size: 0.3, scroll: 0.3 }); this.shake(0.05); break;
       case 'jump': P.emit(p.x, 0.15, 0.4, 0, 0, 0, 0.3, CYAN, 0.7, 1.1, SHAPE.ring, 0.3); break;
+      case 'bossIn': this.shake(0.25); this.flash(MAG, 0.12); break;
+      case 'strike': { this.boss.struck(); const b = this.boss.pos; P.burst(30, { x: b.x, y: b.y, z: b.z, w: 3, h: 3, speed: 14, life: 0.6, colors: [GOLD, WHITE], size: 1.2, gain: 2, scroll: 0 }); this.shake(0.08); break; }
+      case 'bossDown': { const b = this.boss.pos; for (let k = 0; k < 3; k++) P.burst(80, { x: b.x, y: b.y, z: b.z, w: 10, h: 6, d: 6, speed: 26, life: 1.4, colors: [GOLD, WHITE, MAG], size: 1.6, gain: 2.4, scroll: 0, gravity: 9 }); this.flash(WHITE, 0.5); this.shock(1); this.shake(0.6); break; }
     }
   }
 
@@ -135,6 +140,7 @@ export class View {
     this.env.update(raw, { od, odPal: this.odStyle.pal, speed: U.uSpeed.value, playerX: p.x, curve: mode === 'garage' ? 0.2 : 1 });
     this.ents.update(sim, this.time); this.portals.update(mode === 'game' ? sim.portal : null, sim.dist, look, sim.portalSide);
     this.ship.update(dt, sim, { time: this.time, visible: !this.dead });
+    this.bossPos = this.boss.update(dt, sim, p);
 
     // continuous emission: slide sparks, overdrive embers
     if (!this.dead && dt > 0) {
@@ -185,9 +191,10 @@ export class View {
   warm() {
     this.r.compile(this.scene, this.cam);
     const e = this.ents;
-    for (const i of [e.solid, e.field, e.mover, e.mark, e.core, e.halo]) if (!i.geo.instanceCount) i.geo.instanceCount = 1;
+    for (const i of [e.solid, e.field, e.mover, e.mark, e.core, e.halo, e.ball]) if (!i.geo.instanceCount) i.geo.instanceCount = 1;
+    for (const m of this.boss.models) m.g.visible = true;
     const id = this.env.id; this.portals.show(true); for (const w in WORLDS) { this.env.set(w); this.render(); }
-    this.portals.show(false); this.env.set(id);
+    this.portals.show(false); this.env.set(id); this.boss.off();
   }
 }
 const pM = new THREE.Vector3(), pG = new THREE.Vector3(), lM = new THREE.Vector3(), lG = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();
