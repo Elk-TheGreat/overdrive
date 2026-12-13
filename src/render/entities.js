@@ -1,0 +1,184 @@
+// Obstacles, their floor markers, and collectibles.
+// Colour is the language: magenta = go around, cyan = jump, violet-white = slide.
+import * as THREE from 'three';
+import { ADD, addMesh, Instances, faceted } from './shared.js';
+import { obstacleX, obstacleY } from '../game/generator.js';
+
+const HAZ = /* glsl */ `
+  const vec3 HOT = vec3(1.,.05,.30), JUMPC = vec3(.02,.80,1.), SLIDEC = vec3(.50,.16,1.);
+  vec3 charged(vec3 c){ return mix(c, vec3(1.,.96,1.)*max(c.r,max(c.g,c.b)), uOD*.4); } // brittle and white-hot in OVERDRIVE
+`;
+const BOX_VS = /* glsl */ `
+  attribute vec4 iPos; attribute vec4 iSize; varying vec3 vP, vS, vN; varying float vKind;
+  void main(){ vP = position; vS = iSize.xyz; vN = normal; vKind = iSize.w;
+    gl_Position = place(iPos.xyz + vec3(0., iSize.y*.5, -iSize.z*.5) + position*iSize.xyz); }`;
+
+export const ORB_SHAPES = {
+  orb: () => new THREE.IcosahedronGeometry(0.36, 1),
+  shard: () => new THREE.OctahedronGeometry(0.42).scale(0.72, 1.25, 0.72),
+  cube: () => new THREE.BoxGeometry(0.5, 0.5, 0.5).rotateX(0.615).rotateZ(Math.PI / 4),
+  halo: () => new THREE.TorusGeometry(0.34, 0.085, 4, 6),
+  delta: () => new THREE.TetrahedronGeometry(0.5),
+  star: () => { // an icosahedron with a spike on every face
+    const p = new THREE.IcosahedronGeometry(0.2, 0).attributes.position, v = [];
+    for (let i = 0; i < p.count; i += 3) { const a = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k)), t = a[0].clone().add(a[1]).add(a[2]).normalize().multiplyScalar(0.52); for (let k = 0; k < 3; k++) v.push(...a[k], ...a[(k + 1) % 3], ...t); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g;
+  },
+};
+
+export class Entities {
+  constructor(scene) {
+    const unit = new THREE.BoxGeometry(1, 1, 1), attrs = { iPos: 4, iSize: 4 };
+    // Solid monoliths: blocks (0), pop-ups (1), long walls (2)
+    this.solid = new Instances(unit, attrs, 120);
+    addMesh(scene, this.solid.geo, {
+      vs: BOX_VS,
+      fs: HAZ + /* glsl */ `varying vec3 vP, vS, vN; varying float vKind;
+        void main(){
+          if(vKind > 5.5){ // pit: a dark gap with a cyan rim and chevrons pointing at the far edge
+            vec3 q = clamp(vP, -.5, .5)*vS; vec2 e = vS.xz*.5 - abs(q.xz); float ed = min(e.x, e.y), aa = .04 + vDepth*.002;
+            float rim = smoothstep(.34+aa, .06, ed), lip = smoothstep(.05+aa, 0., abs(ed-.34)); // bright edge, then the drop
+            float steps = 0.; for(int k=1;k<4;k++){ float o = .34 + float(k)*.32; steps += smoothstep(.04+aa, 0., abs(ed-o))*(.55 - float(k)*.13); } // receding walls fake depth
+            float ch = step(.55, fract(q.z*.45 - abs(q.x)*.3 + uTime*1.4))*smoothstep(1.2,1.6,ed);
+            vec3 c = vec3(.002,.003,.008) + JUMPC*(rim*2.6 + lip*1.2 + steps*near(20.,90.) + ch*.45*near(30.,110.)) + JUMPC*.35*(1.-near(60.,160.));
+            gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); return;
+          }
+          vec3 p = clamp(vP, -.5, .5)*vS, e3 = vS*.5 - abs(p), n = abs(vN); float y = p.y + vS.y*.5;
+          float e = n.x > .5 ? min(e3.y,e3.z) : (n.y > .5 ? min(e3.x,e3.z) : min(e3.x,e3.y));
+          float aa = .03 + vDepth*.0012;
+          vec3 c = HOT*(n.z > .5 ? .34 : (n.y > .5 ? .55 : .16));
+          float edge = smoothstep(.05+aa, .01, e) + exp(-e*5.)*.30;
+          if(n.z > .5){
+            float nr = near(60., 170.), slit = nr*smoothstep(.10+aa,.03,abs(p.x))*smoothstep(.25,.5,y)*smoothstep(vS.y-.25,vS.y-.5,y);
+            c += HOT*slit*(1.9+uBeat*.3) + HOT*(1.-nr)*.22 + HOT*exp(-abs(p.x)*3.2)*.20;
+            float tri = abs(fract((y - abs(p.x)*.9)*.9 - uTime*.6)-.5);
+            c += HOT*smoothstep(.07,.0,tri)*.32*near(40., 110.);
+          } else if(vKind > 1.5 && n.x > .5){
+            float bar = smoothstep(.42,.5,abs(fract((p.z - p.y)*.22 + uTime*2.2)-.5));
+            c += HOT*mix(.18, bar*.5, near(40.,110.)) + HOT*smoothstep(.08,.0,abs(y-.9))*.9;
+          } else c += HOT*.05*step(.5,fract(y*1.4 + p.z*.4));
+          if(vKind > .5 && vKind < 1.5) c += vec3(1.)*smoothstep(.06,0.,abs(fract(y*.8-uTime*3.)-.5)*.5)*.35*near(40., 110.);
+          c += mix(HOT, vec3(1.), .22)*edge*mix(.7, 1.5, near(60., 200.));
+          gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.);
+        }`,
+    });
+    // Energy fields: low barriers (3) and overhead gates (4). Translucent, so the road stays readable.
+    this.field = new Instances(unit, attrs, 120);
+    addMesh(scene, this.field.geo, {
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, vs: BOX_VS,
+      fs: HAZ + /* glsl */ `varying vec3 vP, vS, vN; varying float vKind;
+        void main(){
+          bool low = vKind < 3.5; vec3 p = clamp(vP, -.5, .5)*vS, n = abs(vN); vec3 base = low ? JUMPC : SLIDEC;
+          float y = p.y + vS.y*.5, top = vS.y - y, aa = .02 + vDepth*.0012, side = vS.x*.5 - abs(p.x);
+          float live = low ? top : y;                                         // the edge you must clear
+          float rail = smoothstep(.07+aa,.02,live), a = .0; vec3 c = vec3(0.);
+          if(n.z > .5){
+            float cx = abs(fract(p.x/1.1)-.5)*1.1, dir = low ? -1. : 1.;
+            float chev = fract(y*1.05 + dir*cx*1.0 + dir*uTime*1.7*1.);
+            float mark = mix(.34, smoothstep(.22,.3,chev)*smoothstep(.58,.5,chev), near(45., 130.));
+            float fade = low ? 1. : smoothstep(2.6,.1,y);
+            a = mark*.8*fade + .42 + exp(-live*3.)*.35;
+            c = base*(mark*1.3*fade + .30 + exp(-live*4.)*.7);
+            c += base*smoothstep(.07+aa,.0,side)*1.6; a += smoothstep(.07+aa,0.,side)*.7;
+          } else { a = .25; c = base*.35; if(n.y > .5 && (low ? vN.y > 0. : vN.y < 0.)){ c = base*2.2; a = .9; } }
+          c += mix(base, vec3(1.), .25)*rail*(1.5+uBeat*.15); a += rail;
+          if(!low){ float beam = smoothstep(.12,.02,abs(top-.14)); c += base*beam*1.6; a += beam; }
+          float f = exp(-vDepth*vDepth/176400.)*arrive();
+          if(uMirror < 0.) { c *= .42; a *= .6; }
+          gl_FragColor = vec4(charged(c), clamp(a,0.,1.)*f);
+        }`,
+    }, { order: 4 });
+    // Movers: spinning caltrops.
+    this.mover = new Instances(faceted(new THREE.OctahedronGeometry(1)), { iPos: 4 }, 24);
+    addMesh(scene, this.mover.geo, {
+      vs: /* glsl */ `attribute vec4 iPos; attribute vec3 bary; varying vec3 vB, vN;
+        void main(){ vB = bary; float t = uTime*3.4 + iPos.w, c = cos(t), s = sin(t); mat2 m = mat2(c,s,-s,c);
+          vec3 q = position*vec3(1.18,1.36,1.18); q.xz = m*q.xz; vN = normal; vN.xz = m*vN.xz; gl_Position = place(iPos.xyz + q); }`,
+      fs: HAZ + /* glsl */ `varying vec3 vB, vN;
+        void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.8+.035, vB); float nr = near(50., 150.), e = mix(.3, 1.-min(l.x,min(l.y,l.z)), nr);
+          vec3 n = mix(vec3(0.,0.,1.), normalize(vN), nr); float core = smoothstep(.25,.0,length(vB-.3333));
+          vec3 c = HOT*.35 + HOT*(.5+.5*n.y)*(.5+.5*n.y)*.28 + mix(HOT,vec3(1.),.25)*e*2.2 + HOT*core*(1.+uBeat*.3)*1.4*nr + HOT*(1.-nr)*.25;
+          gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); }`,
+    });
+    // Floor markers: light spill under hazards (0-2) and landing-zone warnings (5).
+    this.mark = new Instances(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), attrs, 240);
+    addMesh(scene, this.mark.geo, {
+      ...ADD,
+      vs: /* glsl */ `attribute vec4 iPos, iSize; varying vec2 vP, vS; varying vec2 vK;
+        void main(){ vP = position.xz*iSize.xz; vS = iSize.xz*.5; vK = vec2(iSize.w, iPos.w); gl_Position = place(vec3(iPos.x,.03,iPos.z) + position*vec3(iSize.x,1.,iSize.z)); }`,
+      fs: HAZ + /* glsl */ `varying vec2 vP, vS; varying vec2 vK;
+        void main(){ vec3 c = vK.x < .5 ? HOT : (vK.x < 1.5 ? JUMPC : (vK.x < 2.5 ? SLIDEC : HOT)); float a;
+          if(vK.x < 3.){ vec2 q = vP/vS; a = pow(max(0.,1.-dot(q,q)),2.)*.65; }
+          else { vec2 e = vS - abs(vP); float ed = min(e.x,e.y); float st = mix(.5, step(.5,fract((vP.x+vP.y*.35)*.8 - uTime*1.2)), near(30., 90.));
+            a = (smoothstep(.12,.04,ed)*1.6 + st*.45*smoothstep(0.,.1,ed))*(.85+.15*sin(uTime*7.))*vK.y; }
+          gl_FragColor = vec4(charged(c)*a*exp(-vDepth*vDepth/62500.), 1.); }`,
+    }, { reflect: false, order: 3 });
+
+    // Collectibles: a faceted core plus a soft halo.
+    this.core = new Instances(faceted(ORB_SHAPES.orb()), { iPos: 4, iLook: 4 }, 260);
+    this.coreMesh = addMesh(scene, this.core.geo, this.coreSpec = {
+      vs: /* glsl */ `attribute vec4 iPos, iLook; attribute vec3 bary; varying vec3 vB, vN; varying vec4 vL;
+        void main(){ vB = bary; vL = iLook; float t = uTime*2.6 + iPos.w, c = cos(t), s = sin(t); mat2 m = mat2(c,s,-s,c);
+          vec3 q = position*iLook.x; q.xz = m*q.xz; vN = normal; vN.xz = m*vN.xz; gl_Position = place(iPos.xyz + q); }`,
+      fs: /* glsl */ `varying vec3 vB, vN; varying vec4 vL;
+        void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.6+.03, vB); float nr = near(35., 110.), e = mix(.35, 1.-min(l.x,min(l.y,l.z)), nr);
+          vec3 tint = mix(vec3(.06,.72,1.), vec3(1.,.14,.62), vL.y); tint = mix(tint, vec3(1.,.97,1.), uOD*.6);
+          float f = mix(.75, .5+.5*normalize(vN).z, nr); vec3 c = tint*(.12 + f*f*.6) + mix(tint,vec3(1.),.25)*e*.6 + vec3(.12)*pow(max(f,0.),6.)*nr;
+          gl_FragColor = vec4(fog(c*mix(.55, 1., near(60., 200.)), 290.), 1.); }`,
+    });
+    this.halo = new Instances(new THREE.PlaneGeometry(1, 1), { iPos: 4, iLook: 4 }, 260);
+    addMesh(scene, this.halo.geo, {
+      ...ADD, side: THREE.DoubleSide,
+      vs: /* glsl */ `attribute vec4 iPos, iLook; varying vec2 vU; varying vec4 vL;
+        void main(){ vU = uv*2.-1.; vL = iLook; gl_Position = place(iPos.xyz + vec3(position.xy*iLook.x*(2.1+uBeat*.2), .0)); }`,
+      fs: /* glsl */ `varying vec2 vU; varying vec4 vL;
+        void main(){ float r = length(vU); float a = exp(-r*r*5.)*.20*near(60., 200.);
+          if(vL.y > .5){ float an = atan(vU.y,vU.x)+uTime*1.5; a += smoothstep(.07,.0,abs(r-.72))*step(.3,fract(an*.955))*1.1; }
+          vec3 tint = mix(vec3(.1,.75,1.), vec3(1.,.2,.8), vL.y); gl_FragColor = vec4(tint*a*smoothstep(1.,.8,r)*exp(-vDepth*vDepth/62500.)*(1.+uOD*.5), 1.); }`,
+    }, { order: 5 });
+    this.y = { y0: 0, y1: 0, k: 1 };
+  }
+  setOrb(id) {
+    const g = faceted((ORB_SHAPES[id] || ORB_SHAPES.orb)());
+    for (const k in this.core.geo.attributes) if (!this.core.a[k]) this.core.geo.deleteAttribute(k);
+    for (const k in g.attributes) this.core.geo.setAttribute(k, g.attributes[k]);
+    this.core.geo.setDrawRange(0, g.attributes.position.count);
+  }
+
+  update(sim, time) {
+    const { solid, field, mover, mark, core, halo } = this, y = this.y;
+    for (const i of [solid, field, mover, mark, core, halo]) i.reset();
+    const put = (inst, x, yy, z, w, a, b, c, kind) => { const i = inst.next(); if (i >= 0) { inst.set('iPos', i, x, yy, z, w); inst.set('iSize', i, a, b, c, kind); } };
+    for (const o of sim.gen.obstacles) {
+      if (o.dead) continue;
+      const ds = o.s - sim.dist; if (ds > 335) break;
+      const z = -ds, x = obstacleX(o, ds); obstacleY(o, ds, y);
+      const w = o.hw * 2, h = y.y1 - y.y0;
+      if (o.type === 'low' || o.type === 'high') {
+        put(field, x, y.y0, z, 0, w, h, o.len, o.type === 'low' ? 3 : 4);
+        put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, o.type === 'low' ? 1 : 2);
+      } else if (o.type === 'mover') {
+        const i = mover.next(); if (i >= 0) mover.set('iPos', i, x, 1.42, z - o.len / 2, o.id);
+        put(mark, x, 0, z - o.len / 2, 1, 4.4, 1, 5, 0);
+      } else if (o.type === 'pit') {
+        put(solid, x, 0, z, 0, w, 0.05, o.len, 6);
+        put(field, x, 0, z, 0, w, 0.42, 0.12, 3); put(field, x, 0, z - o.len + 0.12, 0, w, 0.7, 0.12, 3); // light curtains on both edges
+        put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, 1);
+      } else {
+        if (h > 0.02) put(solid, x, y.y0, z, 0, w, h, o.len, o.type === 'popup' || o.type === 'drop' ? 1 : o.type === 'wall' || o.type === 'crusher' ? 2 : 0);
+        if (h > 0.4) put(mark, x, 0, z - o.len / 2, 1, 4.2, 1, o.len + 4.5, 0);
+      }
+      // Telegraph where a moving hazard will actually be.
+      if (o.type === 'mover' || o.type === 'popup' || o.type === 'crusher' || o.type === 'drop') { const len = Math.min(9, sim.speed * 0.14); put(mark, o.x, 0, z - o.len / 2, Math.min(1, Math.max(0, (o.settle1 * 1.5 - ds) / (o.settle1 * 0.4))), 2.0, 1, len, 5); }
+    }
+    for (const o of sim.gen.orbs) {
+      if (o.got) continue;
+      const ds = o.s - sim.dist; if (ds > 300) break;
+      const i = core.next(); if (i < 0) break; halo.next();
+      const s = (o.prism ? 1.9 : 1) * Math.min(1, (300 - ds) / 40), bob = o.prism ? Math.sin(time * 3 + o.id) * 0.12 : 0;
+      core.set('iPos', i, o.px, o.py + bob, -ds, o.id * 0.35); core.set('iLook', i, s, o.prism ? 1 : 0, 0, 0);
+      halo.set('iPos', i, o.px, o.py + bob, -ds, 0); halo.set('iLook', i, s, o.prism ? 1 : 0, 0, 0);
+    }
+    for (const i of [solid, field, mover, mark, core, halo]) i.commit();
+  }
+}

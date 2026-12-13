@@ -1,0 +1,102 @@
+// Uniforms and GLSL shared by every material, plus small helpers for instancing and reflections.
+import * as THREE from 'three';
+
+export const U = {
+  uTime: { value: 0 }, uDist: { value: 0 }, uCurve: { value: new THREE.Vector2() },
+  uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() },
+  uFog: { value: new THREE.Color() },
+  uOD: { value: 0 }, uSpeed: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 },
+  uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
+};
+
+export const COMMON = /* glsl */ `
+  uniform float uTime, uDist, uOD, uSpeed, uBeat, uWarn;
+  uniform vec3 uA, uB, uC, uFog;
+  float hash(float n){ return fract(sin(n*127.1)*43758.5453); }
+  float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+  float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x), mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x), f.y); }
+`;
+const VERT = /* glsl */ `
+  uniform vec2 uCurve; uniform float uMirror;
+  varying float vDepth;
+  // The world bends away from the player; at z = 0 the bend is zero, so collisions stay exact.
+  vec4 place(vec3 w){
+    w.y *= uMirror;
+    float d = max(0., -w.z); vDepth = d;
+    w.xy += uCurve * d * d;
+    return projectionMatrix * viewMatrix * vec4(w, 1.);
+  }
+`;
+const FRAG = /* glsl */ `
+  uniform float uMirror; varying float vDepth;
+  // Fine detail becomes flicker once it is smaller than a pixel, so patterns settle to a flat tone with distance.
+  float near(float a, float b){ return smoothstep(b, a, vDepth); }
+  // New hazards and orbs melt in out of the haze instead of popping.
+  float arrive(){ return smoothstep(332., 270., vDepth); }
+  vec3 fog(vec3 c, float range){
+    float q = vDepth/range, f = exp(-q*q);
+    if(uMirror < 0.) c *= .42;
+    return mix(uFog, c, f);
+  }
+`;
+
+export function material({ vs, fs, uniforms = {}, mirror = false, ...opts }) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, uMirror: { value: mirror ? -1 : 1 }, ...uniforms },
+    vertexShader: COMMON + VERT + vs, fragmentShader: COMMON + FRAG + fs,
+    side: mirror ? THREE.DoubleSide : THREE.FrontSide, ...opts,
+  });
+}
+export const ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+
+// Builds a mesh and (optionally) its reflection below the floor. Reflections draw first and
+// are covered by the translucent floor, which gives glossy mirroring without a second pass.
+export const mirrors = new Set();
+export function addMesh(parent, geo, spec, { reflect = true, order = 2 } = {}) {
+  const main = new THREE.Mesh(geo, material(spec));
+  main.frustumCulled = false; main.renderOrder = order; parent.add(main);
+  if (reflect) {
+    const m = new THREE.Mesh(geo, material({ ...spec, mirror: true }));
+    m.frustumCulled = false; m.renderOrder = order - 10; parent.add(m);
+    main.userData.mirror = m; mirrors.add(m);
+  }
+  return main;
+}
+
+// Instanced geometry with named float attributes, rewritten each frame.
+export class Instances {
+  constructor(base, attrs, max, dynamic = true) {
+    const g = this.geo = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
+    this.max = max; this.n = 0; this.a = {};
+    for (const [name, size] of Object.entries(attrs)) {
+      const at = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size);
+      if (dynamic) at.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute(name, at); this.a[name] = at;
+    }
+    g.instanceCount = 0;
+  }
+  reset() { this.n = 0; }
+  set(name, i, x, y, z, w) {
+    const a = this.a[name], o = i * a.itemSize, r = a.array;
+    r[o] = x; if (a.itemSize > 1) r[o + 1] = y; if (a.itemSize > 2) r[o + 2] = z; if (a.itemSize > 3) r[o + 3] = w;
+  }
+  next() { return this.n < this.max ? this.n++ : -1; }
+  commit() {
+    this.geo.instanceCount = this.n;
+    for (const k in this.a) { const a = this.a[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+  }
+}
+
+// Non-indexed copy with barycentric coordinates, for glowing facet edges.
+export function faceted(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  g.computeVertexNormals();
+  const n = g.attributes.position.count, b = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) b[i * 3 + (i % 3)] = 1;
+  g.setAttribute('bary', new THREE.BufferAttribute(b, 3));
+  return g;
+}
+export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));

@@ -1,0 +1,342 @@
+// Course generator. Every row is built around a guaranteed "path" cell (lane + action), and
+// the gap to the next row is never shorter than the time needed to get from one to the other.
+// Output depends only on (mode, seed), never on the player, so daily courses match everywhere.
+import { LANES, LANE_W, laneX, PLAYER, baseSpeed, difficulty } from '../core/config.js';
+import { RNG } from '../core/rng.js';
+import { clearOfPortals } from './worlds.js';
+
+export const NONE = 0, JUMP = 1, SLIDE = 2;
+const ACTION = { L: JUMP, J: JUMP, G: JUMP, H: SLIDE, K: SLIDE };
+const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+
+// Obstacle position and height when its front face is `ds` metres ahead of the player.
+// Moving hazards always settle into their final lane well before they arrive.
+export function obstacleX(o, ds) {
+  if (o.slideIn) return ds <= o.settle0 ? o.x : o.x + o.slideIn * smooth((ds - o.settle0) / (o.settle1 - o.settle0));
+  if (!o.amp || ds <= o.settle0) return o.x;
+  return o.x + o.amp * Math.sin((ds - o.settle0) * o.freq) * smooth((ds - o.settle0) / (o.settle1 - o.settle0));
+}
+export function obstacleY(o, ds, out) {
+  if (o.type === 'popup') {
+    const k = 1 - smooth((ds - o.settle0) / (o.settle1 - o.settle0));
+    out.y0 = o.y0; out.y1 = o.y1 * k - 0.05; out.k = k;
+  } else if (o.shift) {
+    const k = smooth((ds - o.settle0) / (o.settle1 - o.settle0));
+    out.y0 = o.y0 + o.shift * k; out.y1 = o.y1 + o.shift * k; out.k = 1 - k;
+  } else { out.y0 = o.y0; out.y1 = o.y1; out.k = 1; }
+  return out;
+}
+
+// Cell codes: B block, L low barrier (jump), H high gate (slide), M mover, P pop-up,
+// J gate that drops into a barrier, K barrier that lifts into a gate, G pit (jump), C crusher that
+// slides in from the side, D block that drops from the sky, '.' empty.
+const SHAPES = {
+  B: { type: 'block', y0: 0, y1: 3.4, len: 1.6 },
+  L: { type: 'low', y0: 0, y1: 0.95, len: 0.6 },
+  H: { type: 'high', y0: 0.75, y1: 3.6, len: 0.7 },
+  M: { type: 'mover', y0: 0, y1: 2.6, len: 1.8 },
+  P: { type: 'popup', y0: 0, y1: 3.4, len: 1.6 },
+  J: { type: 'low', y0: 0, y1: 0.95, len: 0.6, shift: 2.6 },
+  K: { type: 'high', y0: 0.75, y1: 3.6, len: 0.7, shift: -0.75 },
+  G: { type: 'pit', y0: -3, y1: 0.2, len: 6 },
+  C: { type: 'crusher', y0: 0, y1: 3.0, len: 1.5 },
+  D: { type: 'drop', y0: 0, y1: 3.4, len: 1.6, shift: 12 },
+};
+const MERGE = 'LHJKG';
+
+// [name, first distance, weight early, weight late]
+const PHRASES = [
+  ['scatter', 0, 3, 1], ['hurdles', 0, 2, 1], ['ducks', 250, 2, 1], ['weave', 700, 2, 2.2],
+  ['needle', 800, 1.5, 2], ['corridor', 1000, 1.4, 1.6], ['movers', 1200, 1.5, 2.4],
+  ['mixed', 1300, 1.5, 3], ['slalom', 1700, 1, 2.4], ['popups', 1900, 1, 2.2],
+  ['squeeze', 2200, 0.8, 1.5], ['shifters', 2400, 0.8, 2], ['gauntlet', 3000, 0.5, 4],
+  ['pits', 900, 1.2, 1.8], ['crushers', 1500, 1, 2], ['drops', 1700, 1, 2],
+];
+const EARLY = ['movers', 'popups', 'shifters', 'crushers', 'drops'];
+const NOT_ZEN = ['gauntlet', 'squeeze', 'slalom', 'needle', 'popups'];
+
+export class Generator {
+  constructor(mode, seed) {
+    this.mode = mode;
+    this.rng = new RNG(seed);
+    this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = [];
+    this.nextId = 1;
+    this.prev = { s: 0, end: 20, lane: 2, action: NONE };
+    this.lastPhrase = '';
+    this.phrase = null;
+    this.opening();
+  }
+
+  get d() { return difficulty(this.mode, this.prev.end); }
+  get v() { return baseSpeed(this.mode, this.prev.end); }
+
+  ensure(upTo) { while (this.prev.end < upTo) this.nextPhrase(); }
+
+  // ---- phrase scheduling -------------------------------------------------
+  opening() { // Orbs, a jump and a dodge inside the first five seconds, every time.
+    this.begin('opening');
+    this.reward(0.9, 2);
+    this.row('LLLLL', 2, { orbs: true });
+    this.row('B.BBB', 1, { orbs: true });
+    this.row('BBB.B', 3, { orbs: true });
+    this.end();
+  }
+  begin(name) {
+    this.phrase = { id: this.nextId++, name, orbs: 0, got: 0, hit: false, end: Infinity };
+    this.phrases.push(this.phrase);
+  }
+  end() {
+    this.phrase.end = this.prev.end + 6;
+    this.phrase = null;
+    this.reward(this.mode.zen ? 2.2 : 1.35 - 0.55 * this.d, this.clampLane(this.rng.int(0, LANES - 1), 2));
+  }
+  nextPhrase() {
+    const r = this.rng, d = this.d, at = this.prev.end + this.mode.diffOffset;
+    const pool = PHRASES
+      .filter(([n, min]) => n !== this.lastPhrase
+        && (this.mode.phrases ? this.mode.phrases.includes(n) : at >= min || (this.mode.early && EARLY.includes(n)))
+        && !(this.mode.zen && NOT_ZEN.includes(n)))
+      .map(([n, , a, b]) => [n, a + (b - a) * d]);
+    const name = r.weighted(pool);
+    this.lastPhrase = name;
+    this.begin(name);
+    this[name](Math.round(4 + 4 * d * r.range(0.7, 1.1)));
+    this.end();
+  }
+
+  // ---- path helpers ------------------------------------------------------
+  clampLane(lane, max) {
+    const p = this.prev.lane;
+    return Math.max(0, Math.min(LANES - 1, Math.max(p - max, Math.min(p + max, lane))));
+  }
+  step(max = 2, min = 0) {
+    const p = this.prev.lane, opts = [];
+    for (let l = 0; l < LANES; l++) {
+      const k = Math.abs(l - p);
+      if (k <= max && k >= min) opts.push([l, k === 0 ? 0.6 : k === 1 ? 2 : 1.5]);
+    }
+    return this.rng.weighted(opts);
+  }
+  // Minimum comfortable seconds between leaving the previous row and meeting the next one.
+  need(lane, action) {
+    const dl = Math.abs(lane - this.prev.lane), a = this.prev.action;
+    let t = 0.2 + 0.125 * dl;
+    if (action !== NONE) t = Math.max(t, 0.42 + 0.05 * dl);
+    if (a === JUMP && action !== NONE) t = Math.max(t, 0.74);
+    if (a === SLIDE && action === JUMP) t = Math.max(t, 0.56);
+    return t;
+  }
+  gap(lane, action, scale = 1, len = 2) {
+    const base = (1.12 - 0.64 * this.d) * scale * (this.mode.gapScale || 1);
+    const at = this.prev.end + Math.max(base, this.need(lane, action)) * this.v;
+    return clearOfPortals(at, len, this.v) - this.prev.end;
+  }
+
+  // ---- emitters ----------------------------------------------------------
+  newRow(s) { return { id: this.nextId++, s, end: s, phrase: this.phrase, n: 0, passed: false, near: false, hit: false }; }
+
+  row(cells, lane, opt = {}) {
+    const r = this.rng, v = this.v, action = ACTION[cells[lane]] || NONE;
+    const s = this.prev.end + this.gap(lane, action, opt.scale);
+    const row = this.newRow(s);
+    for (let i = 0; i < LANES; i++) {
+      const c = cells[i];
+      if (c === '.') continue;
+      let j = i;
+      if (MERGE.includes(c)) while (j + 1 < LANES && cells[j + 1] === c) j++;
+      const o = this.add(SHAPES[c], s, (laneX(i) + laneX(j)) / 2, ((j - i + 1) * LANE_W) / 2 - 0.12, row);
+      if (c === 'M') {
+        o.amp = r.range(2.6, 4.6) * (r.chance(0.5) ? 1 : -1);
+        o.freq = (Math.PI * 2) / (v * r.range(1.1, 1.5));
+        o.settle0 = v * 0.42; o.settle1 = v * 1.0;
+      } else if (c === 'P') { o.settle0 = v * 0.78; o.settle1 = v * 1.3; }
+      else if (c === 'C') { o.slideIn = (Math.sign(o.x - laneX(lane)) || 1) * 9; o.settle0 = v * 0.55; o.settle1 = v * 1.25; } // never crosses the path lane
+      else if (c === 'D') { o.settle0 = v * 0.62; o.settle1 = v * 1.3; }
+      else if (c === 'J' || c === 'K') { o.settle0 = v * 0.72; o.settle1 = v * 1.15; }
+      i = j;
+    }
+    return this.commit(row, lane, action, opt);
+  }
+  add(shape, s, x, hw, row) {
+    const o = { id: this.nextId++, ...shape, s, x, hw, row, danger: -9, dead: false, passed: false, warned: false };
+    this.obstacles.push(o);
+    row.n++;
+    row.end = Math.max(row.end, s + o.len);
+    return o;
+  }
+  commit(row, lane, action, opt = {}) {
+    this.rows.push(row);
+    const wp = { s: row.s, end: row.end, lane, action };
+    const p = opt.orbs ? 1 : this.mode.zen ? 0.95 : 0.62;
+    if (this.rng.chance(p)) this.trail(this.prev, wp);
+    this.prev = wp;
+    this.path.push(wp);
+    return wp;
+  }
+  trail(a, b) { // Orbs sit on the curve a clean run would actually fly.
+    const v = this.v, gap = b.s - a.end, step = Math.max(3.2, v * 0.072);
+    const xa = laneX(a.lane), xb = laneX(b.lane), span = Math.min(gap * 0.6, v * 0.42), arc = v * PLAYER.jumpTime * 0.5;
+    const hop = (w, s) => {
+      const u = (s - (w.s + w.end) / 2) / arc;
+      return w.action === JUMP ? Math.max(0, 1 - u * u) * PLAYER.jumpHeight : 0;
+    };
+    const last = b.s + (b.action === JUMP ? arc * 0.4 : -1);
+    for (let s = a.end + 2; s < last; s += step) {
+      const x = xa + (xb - xa) * smooth((s - a.end - 1) / span);
+      const low = b.action === SLIDE && b.s - s < v * 0.14 ? 0.45 : 0.7;
+      this.orb(s, x, low + Math.max(hop(a, s), hop(b, s)));
+    }
+  }
+  orb(s, x, y, prism = false) {
+    if (!this.mode.length || s < this.mode.length) this.orbTotal = (this.orbTotal || 0) + 1;
+    this.orbs.push({ id: this.nextId++, s, x, y, prism, phrase: prism ? null : this.phrase, got: false, px: x, py: y, pull: 0 });
+    if (this.phrase && !prism) this.phrase.orbs++;
+  }
+  // Breather between phrases: a flowing orb line, sometimes with a prism on a detour.
+  reward(secs, lane) {
+    const r = this.rng, v = this.v, a = this.prev, len = Math.max(secs, 0.5) * v;
+    const start = a.end + 4, n = Math.floor(len / Math.max(3.2, v * 0.072));
+    const xa = laneX(a.lane), xb = laneX(lane), wave = r.chance(0.35) && !a.action ? 1.1 : 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / n, k = (start + u * len - (a.s + a.end) / 2) / (v * PLAYER.jumpTime * 0.5);
+      const hop = a.action === JUMP ? Math.max(0, 1 - k * k) * PLAYER.jumpHeight : 0;
+      this.orb(start + u * len, xa + (xb - xa) * smooth(u * 1.3) + Math.sin(u * 9) * wave * u * (1 - u) * 4, 0.7 + hop);
+    }
+    if (a.s > 0 && r.chance(0.5)) {
+      const side = lane <= 2 ? lane + r.int(1, 2) : lane - r.int(1, 2);
+      this.orb(start + len * 0.6, laneX(side), r.chance(0.5) ? 2.3 : 0.9, true);
+    }
+    const wp = { s: start + len, end: start + len, lane, action: NONE };
+    this.prev = wp;
+    this.path.push(wp);
+  }
+
+  // ---- phrase library ----------------------------------------------------
+  cells(fill, lane, c = 'B') { // `fill` hazards anywhere except the path lane
+    const out = Array(LANES).fill('.'), free = [0, 1, 2, 3, 4].filter((l) => l !== lane);
+    for (let i = 0; i < fill && free.length; i++) out[free.splice(this.rng.int(0, free.length - 1), 1)[0]] = c;
+    return out;
+  }
+  fillWith(cells, c) { return cells.map((x) => (x === '.' ? c : x)); }
+  density() { return Math.min(4, 1 + Math.floor(this.d * 3.2 + this.rng.next() * 1.4)); }
+
+  scatter(n) {
+    for (let i = 0; i < n; i++) {
+      const l = this.step(2), c = this.cells(this.density(), l);
+      if (l !== this.prev.lane && this.rng.chance(0.7)) c[this.prev.lane] = 'B';
+      this.row(c, l);
+    }
+  }
+  bars(n, kind) {
+    for (let i = 0; i < n; i++) {
+      const l = this.step(1);
+      if (i % 2 && this.d > 0.12) this.row(this.cells(this.density(), l), l);
+      else this.row(this.fillWith(this.cells(Math.floor(this.d * 3), l), kind), l);
+    }
+  }
+  hurdles(n) { this.bars(n, 'L'); }
+  ducks(n) { this.bars(n, 'H'); }
+  weave(n) {
+    let k = this.rng.chance(0.5);
+    for (let i = 0; i < n; i++, k = !k) {
+      const l = this.step(this.d > 0.5 ? 1 : 0);
+      this.row(this.fillWith(this.cells(this.d > 0.4 ? 2 : 0, l), k ? 'L' : 'H'), l);
+    }
+  }
+  needle(n) {
+    for (let i = 0; i < n; i++) { const l = this.step(2, 1); this.row(this.cells(4, l), l); }
+  }
+  slalom(n) {
+    let dir = this.prev.lane < 2 ? 1 : this.prev.lane > 2 ? -1 : this.rng.pick([1, -1]);
+    for (let i = 0; i < n + 2; i++) {
+      if (this.prev.lane + dir < 0 || this.prev.lane + dir >= LANES) dir = -dir;
+      const l = this.prev.lane + dir;
+      this.row(this.cells(4, l), l, { scale: i ? 0.66 : 1, orbs: true });
+    }
+  }
+  mixed(n) {
+    for (let i = 0; i < n; i++) {
+      const l = this.step(2), c = [];
+      for (let k = 0; k < LANES; k++) {
+        c.push(this.rng.weighted(k === l
+          ? [['.', 1.2], ['L', 1.5], ['H', 1.5]]
+          : [['B', 2.4 + this.d * 2], ['L', 1], ['H', 1], ['.', 1.2 - this.d]]));
+      }
+      if (c.every((x) => x === '.')) c[(l + 1) % LANES] = 'B';
+      this.row(c, l);
+    }
+  }
+  movers(n) {
+    for (let i = 0; i < n; i++) {
+      const l = this.step(2), c = this.cells(1 + Math.floor(this.d * 1.8), l, 'M');
+      if (this.d > 0.45) for (let k = 0; k < LANES; k++) if (k !== l && c[k] === '.' && this.rng.chance(0.4)) c[k] = 'B';
+      if (this.d > 0.5 && this.rng.chance(0.35)) c[l] = this.rng.pick(['L', 'H']);
+      this.row(c, l, { scale: 1.1 });
+    }
+  }
+  popups(n) {
+    for (let i = 0; i < n; i++) {
+      const l = this.step(2, 1), c = this.cells(2 + Math.floor(this.d * 2), l, 'P');
+      c[this.prev.lane] = 'P';
+      this.row(c, l);
+    }
+  }
+  shifters(n) {
+    for (let i = 0; i < n; i++) {
+      const l = this.step(1);
+      this.row(this.fillWith(this.cells(Math.floor(this.d * 2.4), l), this.rng.pick(['J', 'K'])), l, { scale: 1.1 });
+    }
+  }
+  corridor(n) { // Long walls either side of the path with a hazard part-way down the channel.
+    for (let i = 0; i < Math.ceil(n / 3); i++) {
+      const l = this.step(2, 1), v = this.v, len = v * this.rng.range(0.9, 1.3);
+      const s = this.prev.end + this.gap(l, NONE, 1.1, len), row = this.newRow(s);
+      const wall = { type: 'wall', y0: 0, y1: 2.6, len };
+      for (let k = 0; k < LANES; k++) if (k !== l) this.add(Math.abs(k - l) === 1 ? wall : SHAPES.B, s, laneX(k), 0.98, row);
+      row.end = s + 2; // counts as passed once the player is inside
+      this.commit(row, l, NONE, { orbs: true });
+      const act = this.rng.pick(['L', 'H']), bar = this.newRow(s + len * 0.55);
+      this.add(SHAPES[act], bar.s, laneX(l), 0.98, bar);
+      this.commit(bar, l, ACTION[act], { orbs: true });
+      this.prev = { ...this.prev, end: s + len };
+      this.path.push({ s: s + len, end: s + len, lane: l, action: NONE });
+    }
+  }
+  squeeze(n) { // The track closes in from both sides, then bursts open.
+    for (let i = 0; i < Math.ceil(n / 3); i++) {
+      const l = this.clampLane(this.rng.int(1, 3), 2), out = Array(LANES).fill('.');
+      const order = [0, 4, 1, 3, 2].filter((k) => k !== l);
+      for (let k = 0; k < 3; k++) {
+        out[order[k]] = 'B';
+        if (k === 2) out[order[3]] = 'B';
+        this.row([...out], l, { scale: 0.62, orbs: true });
+      }
+      this.row(this.rng.pick(['LLLLL', 'HHHHH']), l);
+    }
+  }
+  gauntlet(n) {
+    for (let i = 0; i < n + 1; i++) this[this.rng.pick(['needle', 'mixed', 'movers', 'popups', 'shifters', 'weave', 'pits', 'crushers', 'drops'])](1);
+  }
+  pits(n) { // gaps in the road: jump them. Wider trenches as it gets harder
+    for (let i = 0; i < n; i++) {
+      const l = this.step(1), c = this.cells(Math.max(0, this.density() - 1), l);
+      if (this.d > 0.25 && this.rng.chance(0.3)) this.row('GGGGG', l);
+      else { c[l] = 'G'; for (const k of [l - 1, l + 1]) if (c[k] === '.' && this.rng.chance(0.25 + this.d * 0.4)) c[k] = 'G'; this.row(c, l); }
+    }
+  }
+  crushers(n) {
+    for (let i = 0; i < n; i++) { const l = this.step(2), c = this.cells(2 + Math.floor(this.d * 1.6), l, 'C'); this.row(c, l, { scale: 1.12 }); }
+  }
+  drops(n) {
+    for (let i = 0; i < n; i++) { const l = this.step(2, 1), c = this.cells(1 + Math.floor(this.d * 2.4), l, 'D'); c[this.prev.lane] = 'D'; this.row(c, l, { scale: 1.08 }); }
+  }
+
+  prune(s) {
+    const shift = (a, done) => { let i = 0; while (i < a.length && done(a[i])) i++; if (i) a.splice(0, i); };
+    if (this.obstacles.length && this.obstacles[0].s < s) this.obstacles = this.obstacles.filter((o) => o.s + o.len > s);
+    if (this.orbs.length && (this.orbs[0].s < s || this.orbs[0].got)) this.orbs = this.orbs.filter((o) => o.s > s && !o.got);
+    shift(this.rows, (r) => r.passed);
+    shift(this.path, (w) => w.end < s);
+    shift(this.phrases, (p) => p.done);
+  }
+}

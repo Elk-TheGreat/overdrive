@@ -1,0 +1,117 @@
+// HDR pipeline: scene -> progressive bloom -> composite (motion blur, aberration, flashes, grade).
+import * as THREE from 'three';
+
+const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const pass = (fs, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, ...extra });
+
+export class Post {
+  constructor(renderer) {
+    this.r = renderer;
+    this.scene = new THREE.Scene(); this.cam = new THREE.Camera();
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
+    const t = () => ({ value: null });
+    this.down = pass(/* glsl */ `
+      varying vec2 vUv; uniform sampler2D tex; uniform vec2 px; uniform float first;
+      vec3 s(vec2 o){ vec3 c = min(max(texture2D(tex, vUv + o*px).rgb, vec3(0.)), vec3(24.)); return first > .5 ? c/(1. + .6*max(c.r, max(c.g, c.b))) : c; } // tame lone bright pixels, or the glow twinkles
+      void main(){
+        vec3 c = s(vec2(0))*.25 + (s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125
+               + (s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,-2))+s(vec2(0,2)))*.0625;
+        if(first > .5){ float l = max(c.r, max(c.g, c.b)); c *= smoothstep(.35, 1.1, l); }
+        gl_FragColor = vec4(c, 1.);
+      }`, { tex: t(), px: { value: new THREE.Vector2() }, first: { value: 0 } });
+    this.up = pass(/* glsl */ `
+      varying vec2 vUv; uniform sampler2D tex; uniform vec2 px; uniform float gain;
+      vec3 s(vec2 o){ return texture2D(tex, vUv + o*px).rgb; }
+      void main(){
+        vec3 c = s(vec2(0))*4. + (s(vec2(-1,0))+s(vec2(1,0))+s(vec2(0,-1))+s(vec2(0,1)))*2.
+               + s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1));
+        gl_FragColor = vec4(c/16.*gain, 1.);
+      }`, { tex: t(), px: { value: new THREE.Vector2() }, gain: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
+    this.u = {
+      tex: t(), bloom: t(), uBloom: { value: 0.9 }, uBlur: { value: 0 }, uChroma: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.55) },
+      uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uVig: { value: 1 }, uHurt: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 },
+      uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 },
+    };
+    this.comp = pass(/* glsl */ `
+      varying vec2 vUv;
+      uniform sampler2D tex, bloom; uniform vec2 uCenter; uniform vec4 uFlash, uShock; uniform vec3 uTint;
+      uniform float uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+      void main(){
+        vec2 uv = vUv, q = (uv - uCenter)*vec2(uAspect, 1.); float r = length(q);
+        // expanding shockwave: uShock = centre.xy, radius, strength
+        vec2 sd = (uv - uShock.xy)*vec2(uAspect,1.); float sr = length(sd), band = (sr - uShock.z)/.11;
+        uv -= normalize(sd + 1e-5)*exp(-band*band)*uShock.w*.06;
+        float edge = smoothstep(.34, 1.0, r);          // the racing line stays sharp
+        if(uStyle > .5 && uStyle < 1.5) uv -= q*edge*uOD*.07*sin(uTime*3. + r*5.);                // singularity: breathing lens
+        if(uStyle > 1.5 && uStyle < 2.5){                                                        // fracture: refracting shards at the rim
+          vec2 g = vec2(uv.x*uAspect + uv.y*.6, uv.y - uv.x*.35)*7.; vec2 id = floor(g);
+          uv += (vec2(h(id), h(id+7.)) - .5)*edge*uOD*.05;
+        }
+        vec2 dir = (uCenter - uv)*uBlur*edge;
+        float jitter = h(gl_FragCoord.xy + fract(uTime)*91.);
+        vec2 ca = (uv - uCenter)*uChroma*(.2 + edge);
+        vec3 c = vec3(0.);
+        #if SAMPLES > 1
+        for(int i = 0; i < SAMPLES; i++){
+          vec2 p = uv + dir*((float(i) + jitter)/float(SAMPLES));
+          c += vec3(texture2D(tex, p - ca).r, texture2D(tex, p).g, texture2D(tex, p + ca).b);
+        }
+        c /= float(SAMPLES);
+        #else
+        c = vec3(texture2D(tex, uv - ca).r, texture2D(tex, uv).g, texture2D(tex, uv + ca).b);
+        #endif
+        c = min(max(c, vec3(0.)), vec3(60.));
+        c += texture2D(bloom, uv).rgb*uBloom;
+        float l = dot(c, vec3(.25,.6,.15));
+        if(uStyle > 2.5) c = mix(c, vec3(l)*vec3(1.05,1.,1.12) + max(c - l, 0.)*vec3(.9,.1,.5), uOD*.8);   // whiteout: bleached grade
+        c = mix(vec3(l), c, uSat);
+        c += uTint*uOD*edge*.06;
+        c *= 1. - smoothstep(.5, 1.25, length((vUv-.5)*vec2(uAspect*.8,1.15))*1.15)*.75*uVig;
+        c += vec3(1.,.04,.35)*uHurt*smoothstep(.35,1.,length((vUv-.5)*vec2(1.3,1.5)));
+        c = mix(c, uFlash.rgb*2.2, uFlash.a);
+        c = 1. - exp(-c*1.25);
+        c = mix(c*12.92, 1.055*pow(max(c,0.), vec3(1./2.4)) - .055, step(.0031308, c));
+        c += (h(gl_FragCoord.xy + fract(uTime*7.)*50.) - .5)*.022;
+        gl_FragColor = vec4(c*uFade, 1.);
+      }`, this.u, { defines: { SAMPLES: 8 } });
+    this.mips = [];
+    this.bloomOn = true;
+  }
+  configure({ samples, msaa, bloom }) {
+    this.comp.defines.SAMPLES = samples; this.comp.needsUpdate = true;
+    this.msaa = msaa; this.bloomOn = bloom;
+    if (this.w) this.resize(this.w, this.h, true);
+  }
+  resize(w, h, force) {
+    w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
+    if (!force && w === this.w && h === this.h) return;
+    this.w = w; this.h = h;
+    this.rt?.dispose(); this.mips.forEach((m) => m.dispose()); this.mips = [];
+    const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+    this.rt = new THREE.WebGLRenderTarget(w, h, { ...o, samples: this.msaa, depthBuffer: true });
+    let mw = w, mh = h;
+    for (let i = 0; i < 6; i++) { mw = Math.max(2, mw >> 1); mh = Math.max(2, mh >> 1); this.mips.push(new THREE.WebGLRenderTarget(mw, mh, { ...o, depthBuffer: false })); }
+    this.u.uAspect.value = w / h;
+  }
+  draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
+  render(scene, camera) {
+    const r = this.r;
+    r.autoClear = true;
+    r.setRenderTarget(this.rt); r.render(scene, camera);
+    if (this.bloomOn) {
+      let src = this.rt;
+      const d = this.down.uniforms, u = this.up.uniforms;
+      this.mips.forEach((m, i) => { d.tex.value = src.texture; d.px.value.set(1 / src.width, 1 / src.height); d.first.value = i ? 0 : 1; this.draw(this.down, m); src = m; });
+      r.autoClear = false;
+      for (let i = this.mips.length - 1; i > 0; i--) {
+        const s = this.mips[i]; u.tex.value = s.texture; u.px.value.set(1 / s.width, 1 / s.height); u.gain.value = 0.82; this.draw(this.up, this.mips[i - 1]);
+      }
+      r.autoClear = true;
+    }
+    this.u.tex.value = this.rt.texture; this.u.bloom.value = this.mips[0].texture;
+    const keep = this.u.uBloom.value; if (!this.bloomOn) this.u.uBloom.value = 0;
+    this.draw(this.comp, null);
+    this.u.uBloom.value = keep;
+  }
+}

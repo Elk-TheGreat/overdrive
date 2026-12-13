@@ -1,0 +1,73 @@
+// In-game HUD. DOM writes only happen when a displayed value changes.
+import { toKmh, COMBO_TIERS, COMBO_TIME, OD } from '../core/config.js';
+import { WORLDS } from '../game/worlds.js';
+
+export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
+const SEGS = 20;
+
+export class Hud {
+  constructor(root) {
+    root.innerHTML = `
+      <div class="h-tl"><div class="lab">SCORE</div><div class="h-score" data-h="score">0</div>
+        <div class="h-best"><i data-h="bestbar"></i></div><div class="h-bestt" data-h="best"></div></div>
+      <div class="h-tr"><div class="lab" data-h="sector">WORLD 1</div><div class="h-dist"><b data-h="dist">0</b><span>M</span></div></div>
+      <div class="h-time" data-h="time"></div>
+      <div class="h-bl"><div class="h-speed"><b data-h="speed">0</b><span>KM/H</span></div><div class="h-sbar"><i data-h="sbar"></i></div></div>
+      <div class="h-br" data-h="cbox"><div class="h-mult" data-h="mult">x1</div><div class="h-combo"><b data-h="combo">0</b> COMBO</div>
+        <div class="h-cbar"><i data-h="cbar"></i></div><div class="h-nbar"><i data-h="nbar"></i></div></div>
+      <div class="h-od" data-h="od"><div class="h-odl"><span data-h="odl">OVERDRIVE</span><span class="h-shield" data-h="shield"></span></div>
+        <div class="h-segs">${'<i></i>'.repeat(SEGS)}</div></div>
+      <div class="h-gate" data-h="gate"><div></div><div></div></div><div class="h-hint" data-h="hint"></div><div class="h-banner" data-h="banner"></div><div class="h-pops" data-h="pops"></div><div class="h-toasts" data-h="toasts"></div><div class="h-frame"></div>`;
+    this.root = root; this.e = {}; this.c = {};
+    root.querySelectorAll('[data-h]').forEach((n) => { this.e[n.dataset.h] = n; });
+    this.segs = [...root.querySelectorAll('.h-segs i')];
+    this.shown = 0;
+  }
+  txt(k, v) { if (this.c[k] !== v) { this.c[k] = v; this.e[k].textContent = v; } }
+  bar(k, v) { v = Math.round(Math.max(0, Math.min(1, v)) * 400) / 400; if (this.c['b' + k] !== v) { this.c['b' + k] = v; this.e[k].style.transform = `scaleX(${v})`; } }
+  cls(el, name, on) { const k = name + (el.dataset.h || 'root'); if (this.c[k] !== on) { this.c[k] = on; el.classList.toggle(name, on); } }
+  reset(sim, best) {
+    this.best = best; this.shown = 0; this.e.pops.innerHTML = ''; this.e.banner.className = 'h-banner'; this.e.banner.innerHTML = ''; this.hint(null); this.gate(null);
+    this.e.time.style.display = sim.mode.limit ? '' : 'none';
+    this.txt('best', best ? `BEST ${fmt(best)}` : 'SET A RECORD');
+    this.cls(this.root, 'zen', !!sim.mode.zen); this.cls(this.root, 'record', false);
+  }
+  update(sim, dt) {
+    this.shown += (sim.score - this.shown) * (1 - Math.exp(-dt * 14)); if (sim.score - this.shown < 2) this.shown = sim.score;
+    this.txt('score', fmt(this.shown)); this.bar('bestbar', this.best ? sim.score / this.best : 1);
+    this.txt('dist', fmt(sim.dist)); this.txt('sector', sim.mode.length ? `${WORLDS[sim.world].name}  ${Math.min(99, Math.floor((sim.dist / sim.mode.length) * 100))}%` : WORLDS[sim.world].name);
+    this.txt('speed', String(Math.round(toKmh(sim.speed) / 3) * 3)); this.bar('sbar', (toKmh(sim.speed) - 250) / 1100);
+    this.txt('mult', `x${sim.multTotal}`); this.txt('combo', String(sim.combo));
+    const t = sim.mult, lo = COMBO_TIERS[t - 1], hi = COMBO_TIERS[t]; this.bar('nbar', hi ? (sim.combo - lo) / (hi - lo) : 1);
+    this.bar('cbar', sim.od > 0 ? 1 : sim.combo ? sim.comboT / COMBO_TIME : 0);
+    this.cls(this.e.cbox, 'off', sim.combo === 0); this.cls(this.e.cbox, 'low', sim.combo > 0 && sim.od <= 0 && sim.comboT < 1.3);
+    if (this.c.tier !== t) { this.c.tier = t; this.e.cbox.style.setProperty('--t', (t - 1) / 7); }
+    const on = sim.od > 0, v = on ? sim.od / OD.time : sim.energy / 100, n = Math.ceil(v * SEGS - 0.001);
+    if (this.c.seg !== n) { this.c.seg = n; this.segs.forEach((s, i) => s.classList.toggle('on', i < n)); }
+    this.cls(this.root, 'od', on); this.cls(this.e.od, 'ready', !on && sim.energy >= 100); this.cls(this.e.od, 'ending', on && sim.od < 1.5);
+    this.txt('odl', on ? `OVERDRIVE ${sim.od.toFixed(1)}` : sim.energy >= 100 ? 'PRESS E' : 'OVERDRIVE');
+    this.txt('shield', !sim.mode.shield ? '' : sim.shield ? 'SHIELD UP' : sim.mode.regen ? `SHIELD ${Math.floor((sim.shieldT / sim.mode.regen) * 100)}%` : 'SHIELD LOST'); this.cls(this.e.shield, 'down', !!sim.mode.shield && !sim.shield);
+    if (sim.mode.limit) { this.txt('time', sim.timeLeft.toFixed(sim.timeLeft < 10 ? 1 : 0)); this.cls(this.e.time, 'low', sim.timeLeft < 10); }
+  }
+  bump(k) { const n = this.e[k]; n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }
+  pop(text, sub, x, y, kind = '') {
+    const P = this.e.pops; while (P.childElementCount > 5) P.firstChild.remove();
+    const d = document.createElement('div'); d.className = `pop ${kind}`; d.style.left = `${x}px`; d.style.top = `${y}px`; d.innerHTML = `<b>${text}</b>${sub ? `<span>${sub}</span>` : ''}`;
+    d.addEventListener('animationend', () => d.remove()); P.append(d);
+  }
+  gate(worlds, side) { // the two destinations, left and right, with the one you are lined up for lit
+    const g = this.e.gate, id = worlds ? worlds[0].id + worlds[1].id : '';
+    if (this.c.gate !== id) { this.c.gate = id; if (worlds) worlds.forEach((w, i) => { g.children[i].style.setProperty('--c', w.tint); g.children[i].innerHTML = `<b>${w.name}</b><span>${w.genre}</span>`; }); g.classList.toggle('show', !!worlds); }
+    if (worlds && this.c.gside !== side) { this.c.gside = side; g.children[0].classList.toggle('on', side === 0); g.children[1].classList.toggle('on', side === 1); }
+  }
+  banner(text, sub, kind = '', tint = '') {
+    const b = this.e.banner; b.style.setProperty('--c', tint || '#fff'); b.className = 'h-banner'; void b.offsetWidth; b.innerHTML = `<b>${text}</b>${sub ? `<span>${sub}</span>` : ''}`; b.className = `h-banner show ${kind}`;
+  }
+  toast(title, sub) {
+    const d = document.createElement('div'); d.className = 'toast'; d.innerHTML = `<b>${title}</b><span>${sub}</span>`; d.addEventListener('animationend', () => d.remove()); const T = this.e.toasts; while (T.childElementCount > 2) T.firstChild.remove(); T.append(d);
+  }
+  hint(h) { // { key, text }
+    const s = h ? h.key + h.text : ''; if (this.c.hint === s) return; this.c.hint = s;
+    this.e.hint.innerHTML = h ? `${h.key.split(' ').map((k) => `<kbd>${k}</kbd>`).join('')}<span>${h.text}</span>` : ''; this.e.hint.classList.toggle('show', !!h);
+  }
+}

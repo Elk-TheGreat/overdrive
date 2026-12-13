@@ -1,0 +1,105 @@
+// Achievements and the cosmetics they unlock. Every unlock is a feat of skill, never a grind.
+import { dailyKey, LEVELS, DIFF_ORDER, STAR_ORBS } from '../core/config.js';
+import { WORLDS } from './worlds.js';
+
+const A = (id, name, desc, goal, value, reward = null) => ({ id, name, desc, goal, value, reward });
+// value(run, save) returns current progress. `run` is { ...stats, score, dist, time, mode, env, finished, prevDaily }.
+export const ACHIEVEMENTS = [
+  A('ignition', 'IGNITION', 'Activate OVERDRIVE', 1, (r) => r.overdrives, ['trail', 'helix']),
+  A('warm', 'WARMED UP', 'Reach a x3 multiplier', 3, (r) => r.maxMult, ['orb', 'shard']),
+  A('close', 'TOO CLOSE', '5 near misses in one run', 5, (r) => r.near, ['fx', 'shards']),
+  A('escape', 'ESCAPE VELOCITY', 'Travel 1,500 m in one run', 1500, (r) => r.dist, ['env', 'hexcore']),
+  A('clean', 'CLEAN LINE', '4 perfect sequences in one run', 4, (r) => r.perfect, ['orb', 'halo']),
+  A('wreck', 'WRECKING LIGHT', 'Smash 12 hazards in one OVERDRIVE', 12, (r) => r.bestSmash, ['od', 'fracture']),
+  A('overclock', 'OVERCLOCKED', 'Reach a x6 multiplier', 6, (r) => r.maxMult, ['trail', 'ribbon']),
+  A('horizon', 'EVENT HORIZON', 'Travel 4,000 m in one run', 4000, (r) => r.dist, ['env', 'prism']),
+  A('razor', 'RAZOR', '15 near misses in one run', 15, (r) => r.near, ['trail', 'pulse']),
+  A('wish', 'DEATH WISH', '4 near misses back to back', 4, (r) => r.bestNearStreak, ['fx', 'rings']),
+  A('chain', 'CHAIN REACTION', '4 OVERDRIVES in one run', 4, (r) => r.overdrives, ['od', 'singularity']),
+  A('untouched', 'UNTOUCHED', '3,000 m without taking a hit', 3000, (r) => (r.mode === 'zen' ? 0 : r.cleanDist), ['trail', 'spectrum']),
+  A('seven', 'SEVEN FIGURES', 'Score 1,000,000 in Classic', 1e6, (r) => (r.mode === 'classic' ? r.score : 0), ['env', 'blackline']),
+  A('clock', 'AGAINST THE CLOCK', 'Score 750,000 in Time Attack', 750000, (r) => (r.mode === 'time' ? r.score : 0), ['fx', 'pixels']),
+  A('flow', 'FLOW STATE', 'Collect 300 orbs in one Zen run', 300, (r) => (r.mode === 'zen' ? r.orbs : 0), ['orb', 'cube']),
+  A('driver', 'DAILY DRIVER', 'Finish a Daily Challenge run', 1, (r) => (r.mode === 'daily' && r.finished ? 1 : 0), ['orb', 'delta']),
+  A('again', 'ONE MORE TIME', 'Beat your own Daily best on the same day', 1, (r) => (r.mode === 'daily' && r.finished && r.prevDaily > 0 && r.score > r.prevDaily ? 1 : 0), ['trail', 'comet']),
+  A('terminal', 'TERMINAL VELOCITY', 'Travel 8,000 m in one run', 8000, (r) => r.dist, ['od', 'whiteout']),
+  A('barrier', 'SOUND BARRIER', 'Hit 1,235 km/h', 1235, (r) => r.maxSpeed),
+  A('cold', 'COLD RUN', 'Travel 2,500 m without OVERDRIVE', 2500, (r) => (r.overdrives || r.mode === 'zen' ? 0 : r.dist)),
+  A('redline', 'REDLINE', 'Reach the maximum x8 multiplier', 8, (r) => r.maxMult),
+  A('jumper', 'WORLD HOPPER', 'Visit 4 worlds in one run', 4, (r) => r.worlds, ['trail', 'prismatic']),
+  A('voyager', 'VOYAGER', 'Visit 8 worlds in one run', 8, (r) => r.worlds, ['orb', 'star']),
+  A('campaign', 'CAMPAIGN', 'Finish all twelve levels', 12, (_, s) => LEVELS.filter((l, i) => DIFF_ORDER.some((k) => s.levels[i]?.[k]?.stars?.[0])).length),
+  A('ace', 'ACE', 'Earn all three stars on a Hard level', 1, (_, s) => (Object.values(s.levels).some((l) => l.hard?.stars?.every(Boolean)) ? 1 : 0)),
+  A('tourist', 'GRAND TOUR', 'Race in all twelve worlds', 12, (_, s) => s.envs.length, ['od', 'solar']),
+];
+
+export const ITEMS = {
+  env: { name: 'WORLD', items: Object.fromEntries(Object.values(WORLDS).map((w) => [w.id, [w.name, w.desc]])) },
+  trail: { name: 'TRAIL', items: { ion: ['ION', 'Twin engine wash'], helix: ['HELIX', 'Two strands, one path'], ribbon: ['RIBBON', 'A wide sheet of light'], pulse: ['PULSE', 'Chevrons off each wingtip'], spectrum: ['SPECTRUM', 'Four-line light staff'], comet: ['COMET', 'Burning triple plume'], prismatic: ['PRISMATIC', 'Every colour at once'] } },
+  fx: { name: 'IMPACT FX', items: { sparks: ['SPARKS', 'Hot streaks'], shards: ['SHARDS', 'Broken glass'], rings: ['RINGS', 'Sonic ripples'], pixels: ['PIXELS', 'Voxel scatter'] } },
+  orb: { name: 'ENERGY', items: { orb: ['ORB', 'Standard issue'], shard: ['SHARD', 'Cut crystal'], halo: ['HALO', 'Hex rings'], cube: ['CUBE', 'Perfect solids'], delta: ['DELTA', 'Tetrahedra'], star: ['STAR', 'Spiked sparks'] } },
+  od: { name: 'OVERDRIVE', items: { hyperlight: ['HYPERLIGHT', 'Everything turns to light'], fracture: ['FRACTURE', 'Reality splinters at the edges'], singularity: ['SINGULARITY', 'Space bends around you'], whiteout: ['WHITEOUT', 'Colour itself burns away'], solar: ['SOLAR', 'Ride the flare'] } },
+};
+const REWARD_OF = {};
+for (const a of ACHIEVEMENTS) if (a.reward) REWARD_OF[a.reward.join(':')] = a;
+export const unlockedBy = (cat, id) => REWARD_OF[`${cat}:${id}`] || null;
+
+export class Progression {
+  constructor(save) { this.save = save; }
+  get d() { return this.save.data; }
+  // New worlds become starting points once you have reached them through a portal.
+  viaPortal(cat, id) { return cat === 'env' && id !== 'meridian' && !unlockedBy(cat, id); }
+  has(cat, id) { if (this.viaPortal(cat, id)) return this.d.envs.includes(id); const a = unlockedBy(cat, id); return !a || !!this.d.ach[a.id]; }
+  isNew(cat, id) { return (!!unlockedBy(cat, id) || this.viaPortal(cat, id)) && this.has(cat, id) && !this.d.seen.includes(`${cat}:${id}`); }
+  get newCount() { let n = 0; for (const c in ITEMS) for (const i in ITEMS[c].items) if (this.isNew(c, i)) n++; return n; }
+  markSeen(cat) { for (const i in ITEMS[cat].items) if (this.isNew(cat, i)) this.d.seen.push(`${cat}:${i}`); }
+
+  snapshot(sim, env, finished = false) {
+    const s = sim.stats, day = this.d.daily[dailyKey()];
+    return { ...s, bestSmash: Math.max(s.bestSmash, sim.odSmash), score: Math.floor(sim.score), dist: sim.dist, time: sim.time, mode: sim.mode.id, env, route: sim.visited, finished, prevDaily: day ? day.score : 0 };
+  }
+  // Called during and after a run; returns achievements earned since the last call.
+  check(run) {
+    const out = [];
+    for (const a of ACHIEVEMENTS) if (!this.d.ach[a.id] && a.value(run, this.d) >= a.goal) { this.d.ach[a.id] = new Date().toISOString(); out.push(a); }
+    if (out.length) this.save.write();
+    return out;
+  }
+  // The closest locked goal, shown as the "next target".
+  next(run) {
+    let best = null;
+    for (const a of ACHIEVEMENTS) { if (this.d.ach[a.id]) continue; const v = Math.min(1, a.value(run, this.d) / a.goal); if (!best || v > best.pct) best = { a, pct: v, value: Math.min(a.goal, a.value(run, this.d)) }; }
+    return best;
+  }
+  commit(run) { // end of run: bests, totals, daily record
+    const d = this.d, t = d.totals, prev = d.best[run.mode] || { score: 0, dist: 0, time: 0, combo: 0, speed: 0 };
+    t.runs++; t.time += run.time;
+    for (const k of ['dist', 'orbs', 'prisms', 'near', 'perfect', 'smashes', 'overdrives', 'hits', 'score']) t[k] += run[k];
+    for (const k of ['maxCombo', 'maxMult', 'maxSpeed', 'bestSmash', 'bestNearStreak']) t[k] = Math.max(t[k], run[k]);
+    let isBest = run.score > prev.score, previous = prev.score;
+    if (run.mode === 'daily') {
+      const key = dailyKey(), day = d.daily[key] || { score: 0, dist: 0, runs: 0 };
+      previous = day.score; isBest = run.score > day.score;
+      d.daily[key] = { score: Math.max(day.score, run.score), dist: Math.max(day.dist, run.dist), runs: day.runs + 1 };
+      const keys = Object.keys(d.daily).sort(); while (keys.length > 60) delete d.daily[keys.shift()];
+    }
+    if (run.mode === 'level') { this.save.write(); return { isBest: false, previous: 0 }; }
+    d.best[run.mode] = { score: Math.max(prev.score, run.score), dist: Math.max(prev.dist, run.dist), time: Math.max(prev.time, run.time), combo: Math.max(prev.combo, run.maxCombo), speed: Math.max(prev.speed, run.maxSpeed) };
+    this.save.write();
+    return { isBest, previous };
+  }
+  commitLevel(run, { i, diff }, sim) {
+    this.commit(run);
+    const L = (this.d.levels[i] ||= {}), prev = L[diff] || { stars: [false, false, false], score: 0 }, fin = sim.finished;
+    const got = [fin, fin && sim.stats.orbs >= sim.gen.orbTotal * STAR_ORBS, fin && sim.stats.hits === 0];
+    const stars = prev.stars.map((s, k) => s || got[k]), fresh = stars.filter(Boolean).length - prev.stars.filter(Boolean).length;
+    L[diff] = { stars, score: fin ? Math.max(prev.score, run.score) : prev.score };
+    this.save.write();
+    return { i, diff, got, stars, isBest: fin && run.score > prev.score, previous: prev.score, bonus: fresh * 150 * (1 + DIFF_ORDER.indexOf(diff)), next: fin && i + 1 < LEVELS.length ? i + 1 : null };
+  }
+  levelBest(i, diff) { return { score: this.d.levels[i]?.[diff]?.score || 0, dist: 0 }; }
+  levelOpen(i) { return i === 0 || DIFF_ORDER.some((k) => this.d.levels[i - 1]?.[k]?.stars?.[0]); }
+  levelsDone() { return LEVELS.filter((_, i) => DIFF_ORDER.some((k) => this.d.levels[i]?.[k]?.stars?.[0])).length; }
+  starCount() { let n = 0; for (const i in this.d.levels) for (const k in this.d.levels[i]) n += this.d.levels[i][k].stars.filter(Boolean).length; return n; }
+  bestFor(mode) { return mode === 'daily' ? this.d.daily[dailyKey()] || { score: 0, dist: 0, runs: 0 } : this.d.best[mode] || { score: 0, dist: 0 }; }
+}

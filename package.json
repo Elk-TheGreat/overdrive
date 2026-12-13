@@ -1,0 +1,16 @@
+{
+  "name": "overdrive",
+  "version": "1.0.0",
+  "description": "OVERDRIVE - high-speed arcade survival",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs && node pack-html.mjs",
+    "test": "node tests/sim.test.mjs",
+    "serve": "node serve.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

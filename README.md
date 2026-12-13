@@ -1,0 +1,85 @@
+# OVERDRIVE
+
+High-speed arcade survival for Windows. No install, no internet, no accounts.
+
+## Play
+
+Double-click **OVERDRIVE.exe**. Keep it next to the `game` folder.
+
+It opens the game fullscreen in its own window, using the Microsoft Edge engine that ships with Windows (or Chrome if Edge is missing). **Or open OVERDRIVE.html** in Edge or Chrome. It is the whole game in one file, so you can move or share it by itself. It keeps its own save in that browser, separate from the exe. Turn on Fullscreen in Settings.
+
+## Controls
+
+| Action | Keys | Mouse steering | Controller |
+| --- | --- | --- | --- |
+| Move | A / D or Left / Right (hold to keep moving) | Move the mouse | Left stick or d-pad |
+| Jump | Space, W or Up | Left click | A |
+| Slide (in the air: slam down) | Left Shift, S or Down | Right click | B or LT |
+| OVERDRIVE | E or Enter | Middle click | X, Y, RB or RT |
+| Pause | Esc | Esc | Start |
+| Restart (paused or crashed) | R | | |
+| Switch mouse steering on or off | M | | |
+
+Clipping the edge of a hazard while changing lanes slides you off it instead of crashing. Controllers vibrate on hits and OVERDRIVE (you can turn that off in Settings).
+
+## How it works
+
+- **Colour tells you what to do.** Magenta: go around. Cyan: jump. Violet: slide.
+- **Hazards**: blocks, walls, movers that drift then lock into a lane, pop-ups, shifting gates, **pits** (cyan-rimmed gaps to jump), **crushers** that slide in from the side, and **drops** that fall from the sky. Every moving hazard settles well before it reaches you, and every course is tested to be survivable.
+- **Energy orbs** build your combo and the OVERDRIVE meter. If you stop collecting, the combo fades one tier at a time.
+- **Near misses** pay big. Leave a hazard's path at the last instant, or shave past its edge.
+- **Perfect**: clear a whole sequence and collect its energy.
+- **OVERDRIVE**: doubled multiplier, triple-value orbs that fly to you, and you smash straight through hazards. Smashing and collecting make it last longer.
+- **Shield** (Classic): absorbs one hit and recharges after 16 seconds. A second hit before then ends the run. Daily gives you one shield with no recharge.
+
+Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 seconds, each hit costs 5), **Zen** (no damage) and **Daily Challenge** (one seeded course with a modifier, changing at midnight UTC).
+
+## Worlds and portals
+
+Every ten to twenty seconds the road splits into two portals. Steer left or right to choose: the rings show the sky of the world behind them, and the signs name it. The scenery and the music change as you cross. Crossing scores points, and a world you have not visited this run scores more.
+
+| World | Music | World | Music |
+| --- | --- | --- | --- |
+| Meridian | Phonk | Grave Shift | Electro swing |
+| Sol Coast | Synthwave | Caldera | Metal |
+| Coral Deep | Drum & bass | Lost Canopy | Tribal house |
+| Red Sands | Desert trap | Hexcore | Techno |
+| Frostline | Trance | Prism Void | Melodic phonk |
+| Sugar Rush | Chiptune | Blackline | Dark phonk |
+
+Reach a themed world through a portal and you can start runs there from the Garage. Hexcore, Prism Void and Blackline unlock as starting points through achievements.
+
+## Levels
+
+Twelve fixed courses, one in each world, each introducing or mixing hazards. Play each on **Easy** (slower, roomier, three recharging shields), **Medium** (one shield) or **Hard** (faster, denser, no shield). Each difficulty has three stars: finish, collect 70% of the energy, and take no hits. Finishing a level opens the next.
+
+## Upgrades
+
+Every run earns **FLUX**, and new level stars earn a bonus. Spend it on five upgrades with five ranks each: Shield Capacitor, Orb Magnet, OVERDRIVE Core, Pre-Charge and Combo Keeper. Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.
+
+## Unlocks
+
+The 26 achievements unlock starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
+
+## Good to know
+
+- **Saves** are stored on this PC in `%LOCALAPPDATA%\OVERDRIVE`. Deleting that folder resets everything.
+- **Sticky Keys**: tapping Shift five times normally opens a Windows dialog. The launcher turns off only that shortcut while the game runs and restores it on exit. If the launcher is force-closed, the shortcut returns at your next sign-in.
+- **Slow PC?** Adaptive resolution is on by default. You can also pick Low or Medium in Settings.
+- **Motion or light sensitivity**: turn down camera shake, screen flashes and motion blur in Settings.
+
+## For developers
+
+```
+src/core      config, random numbers, input, saves
+src/game      simulation, course generator, autopilot, progression (no graphics or sound code)
+src/render    worlds, portals, ship, hazards, particles, post-processing
+src/audio     synthesised samples, songs for twelve worlds, sound effects
+src/ui        HUD, menus, styles
+tests         fairness, determinism and balance checks
+launcher      source of OVERDRIVE.exe
+```
+
+With Node.js installed: `npm install`, then `npm run build` (rebuilds `game/` and `OVERDRIVE.html`), `npm test`, or `npm run serve`. Run `launcher/build-launcher.ps1` to rebuild the exe. Most tuning lives in `src/core/config.js`.
+
+All music, sound, models and textures are generated by the code. The one third-party library is three.js (MIT licence), bundled into `game/game.js`.

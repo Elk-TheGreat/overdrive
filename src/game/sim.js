@@ -1,0 +1,287 @@
+// Pure game simulation: no rendering, audio or DOM. It emits events the rest of the game reacts to.
+import {
+  PLAYER, LANES, LANE_W, laneX, VIEW_AHEAD, SCORE, ENERGY, COMBO_TIERS, COMBO_TIME, OD, baseSpeed, toKmh,
+} from '../core/config.js';
+import { Generator, obstacleX, obstacleY } from './generator.js';
+import { Deck, portalAt } from './worlds.js';
+
+const STEP = 1 / 120;
+const tmpY = { y0: 0, y1: 0, k: 1 };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const laneAt = (x) => clamp(Math.round(x / LANE_W + (LANES - 1) / 2), 0, LANES - 1);
+
+export class Sim {
+  constructor(mode, seed, world = 'meridian') {
+    this.mode = mode; this.world = world; this.visited = [world]; this.deck = new Deck(seed); this.lastDir = 1;
+    this.gen = new Generator(mode, seed);
+    this.events = [];
+    this.time = 0; this.dist = 0; this.boost = 0.35; this.speed = mode.v0 * 1.35;
+    this.timeLeft = mode.limit || 0;
+    this.p = { x: 0, y: 0, vx: 0, vy: 0, lane: 2, ground: true, slide: 0, slideHeld: false, jumpBuf: 0, mouse: null, h: PLAYER.height };
+    this.score = 0; this.combo = 0; this.mult = 1; this.comboT = 0;
+    this.energy = mode.startEnergy; this.ready = false;
+    this.od = 0; this.odUsed = 0; this.odSmash = 0; this.odBlend = 0; this.grace = 0;
+    this.shield = mode.shield; this.shieldT = 0; this.invuln = 0; this.slow = 0;
+    this.orbStreak = 0; this.orbT = 0; this.alive = true; this.over = false; this.finished = false; this.sector = 1; this.lastHit = 0;
+    this.odTime = mode.odTime || OD.time; this.odMax = mode.odMax || OD.maxTime; this.comboTime = mode.comboTime || COMBO_TIME; this.magnet = mode.magnet || 1;
+    if (mode.length) this.portal = { s: mode.length, worlds: [world, world], finish: true }; else this.nextPortal();
+    this.stats = {
+      orbs: 0, prisms: 0, near: 0, dodges: 0, perfect: 0, smashes: 0, bestSmash: 0, overdrives: 0, hits: 0, maxCombo: 0,
+      maxMult: 1, worlds: 1, maxSpeed: 0, jumps: 0, slides: 0, nearStreak: 0, bestNearStreak: 0, cleanDist: 0,
+    };
+    this.gen.ensure(VIEW_AHEAD);
+  }
+  emit(type, data = {}) { data.type = type; this.events.push(data); }
+  get invincible() { return this.od > 0 || this.grace > 0; }
+  get multTotal() { return this.mult * (this.od > 0 ? 2 : 1); }
+
+  // ---- input -------------------------------------------------------------
+  move(dir) {
+    const p = this.p, l = clamp(p.lane + dir, 0, LANES - 1);
+    p.mouse = null; this.lastDir = dir;
+    if (l === p.lane) return;
+    p.lane = l; this.emit('lane', { dir });
+  }
+  setMouse(x) { this.p.mouse = clamp(x, -1, 1) * laneX(LANES - 1); }
+  jump() { this.p.jumpBuf = PLAYER.jumpBuffer; }
+  slide() {
+    const p = this.p;
+    p.slideHeld = true;
+    if (!p.ground) p.vy = Math.min(p.vy, -26); // fast-fall straight into the slide
+    if (p.slide <= 0) { this.stats.slides++; this.emit('slide'); }
+    p.slide = PLAYER.slideTime; p.jumpBuf = 0;
+  }
+  slideEnd() { this.p.slideHeld = false; }
+  overdrive() {
+    if (!this.alive || this.over || this.energy < 100 || this.od > 0) return false;
+    this.od = this.odTime; this.odUsed = this.odTime; this.odSmash = 0; this.energy = 0; this.ready = false; this.grace = 0;
+    this.stats.overdrives++; this.comboT = this.comboTime;
+    this.emit('overdrive');
+    return true;
+  }
+
+  // ---- main update -------------------------------------------------------
+  update(dt) {
+    if (!this.alive || this.over) return;
+    const n = Math.max(1, Math.ceil(dt / STEP));
+    for (let i = 0; i < n && this.alive && !this.over; i++) this.step(dt / n);
+    this.gen.ensure(this.dist + VIEW_AHEAD);
+    this.gen.prune(this.dist - 16);
+  }
+
+  step(dt) {
+    const m = this.mode, p = this.p, st = this.stats;
+    this.time += dt;
+    // speed
+    this.odBlend += ((this.od > 0 ? 1 : 0) - this.odBlend) * (1 - Math.exp(-dt * (this.od > 0 ? 9 : 2.6)));
+    this.boost *= Math.exp(-dt * 1.4); this.slow *= Math.exp(-dt * 2.4);
+    this.speed = baseSpeed(m, this.dist) * (1 + (OD.speed - 1) * this.odBlend + this.boost) * (1 - this.slow);
+    const ds = this.speed * dt;
+    this.dist += ds;
+    st.maxSpeed = Math.max(st.maxSpeed, toKmh(this.speed));
+    st.cleanDist = Math.max(st.cleanDist, this.dist - this.lastHit);
+    this.score += ds * SCORE.metre * this.multTotal;
+
+    // timers
+    if (m.limit && (this.timeLeft -= dt) <= 0) {
+      this.timeLeft = 0; this.over = true; st.bestSmash = Math.max(st.bestSmash, this.odSmash); this.emit('timeup'); return;
+    }
+    if (this.od > 0 && (this.od -= dt) <= 0) {
+      this.od = 0; this.grace = OD.grace; st.bestSmash = Math.max(st.bestSmash, this.odSmash);
+      this.emit('odend', { smashed: this.odSmash });
+    }
+    this.grace = Math.max(0, this.grace - dt); this.invuln = Math.max(0, this.invuln - dt);
+    if (m.regen && this.shield < m.shield && (this.shieldT += dt) >= m.regen) {
+      this.shield = m.shield; this.shieldT = 0; this.emit('shield');
+    }
+    if ((this.orbT -= dt) <= 0) this.orbStreak = 0;
+    if (this.combo > 0 && this.od <= 0 && (this.comboT -= dt) <= 0) this.fadeCombo();
+
+    // lateral motion
+    const mouse = p.mouse !== null, tx = mouse ? p.mouse : laneX(p.lane), ox = p.x;
+    p.x += (tx - p.x) * (1 - Math.exp(-dt * (mouse ? PLAYER.mouseSharpness : PLAYER.laneSharpness)));
+    if (mouse) p.lane = laneAt(p.x);
+    if (this.dist >= this.portal.s) { if (!this.portal.finish) this.enterPortal(); else { this.over = this.finished = true; this.portal.s = 1e12; this.emit('finish'); return; } }
+    // vertical motion
+    if (p.slide > 0) { p.slide -= dt; if (p.slideHeld) p.slide = Math.max(p.slide, 0.05); }
+    if (p.jumpBuf > 0) {
+      p.jumpBuf -= dt;
+      if (p.ground) {
+        p.vy = PLAYER.jumpVel; p.ground = false; p.slide = 0; p.slideHeld = false; p.jumpBuf = 0;
+        st.jumps++; this.emit('jump');
+      }
+    }
+    if (!p.ground) {
+      p.vy -= PLAYER.gravity * dt; p.y += p.vy * dt;
+      if (p.y <= 0) { p.y = 0; p.ground = true; this.emit('land', { v: -p.vy }); p.vy = 0; }
+    }
+    p.h = p.slide > 0 ? PLAYER.slideHeight : PLAYER.height;
+
+    this.collide(ox);
+    if (!this.alive) return;
+    p.vx = (p.x - ox) / dt;
+    this.collect(dt);
+    this.passRows();
+  }
+
+  // ---- portals -----------------------------------------------------------
+  nextPortal() { this.portal = { s: portalAt(this.sector), worlds: this.deck.draw(this.world, this.visited), near: false }; }
+  get portalSide() { return this.p.x < -0.3 ? 0 : this.p.x > 0.3 ? 1 : this.lastDir < 0 ? 0 : 1; } // dead centre: your last move decides
+  enterPortal() {
+    const side = this.portalSide, fresh = !this.visited.includes(this.portal.worlds[side]);
+    this.world = this.portal.worlds[side]; this.sector++;
+    if (fresh) { this.visited.push(this.world); this.stats.worlds = this.visited.length; }
+    this.emit('portal', { world: this.world, side, fresh, n: this.sector, pts: this.addScore(fresh ? SCORE.discover : SCORE.portal) });
+    this.addCombo(3, true); this.nextPortal();
+  }
+
+  collide(ox) {
+    const p = this.p, v = this.speed;
+    for (const o of this.gen.obstacles) {
+      const ds = o.s - this.dist;
+      if (ds > v * 2) break;
+      if (!o.warned && o.settle1 && ds < o.settle1) { o.warned = true; this.emit('warn', { o, x: o.x }); }
+      if (o.dead || o.passed) continue;
+      if (ds + o.len <= -PLAYER.halfLen) { o.passed = true; this.passObstacle(o); continue; }
+      if (ds > v * 0.45) continue;
+      const x = obstacleX(o, Math.max(0, ds)), reach = o.hw + PLAYER.halfW;
+      obstacleY(o, Math.max(0, ds), tmpY);
+      const blocked = Math.abs(p.x - x) < reach && p.y < tmpY.y1 - 0.08 && p.y + p.h > tmpY.y0 + 0.04;
+      if (!blocked) continue;
+      if (ds >= PLAYER.halfLen) { o.danger = this.time; continue; } // on a collision course, not there yet
+      if (o.type === 'pit' && this.invincible) continue; // OVERDRIVE flies straight over
+      if (this.invincible) { this.smash(o, x); continue; }
+      // Clipping an edge while changing lanes slides you off it: only a real hit counts.
+      if (o.type !== 'wall' && reach - Math.abs(p.x - x) < PLAYER.edgeGrace) {
+        const side = Math.sign(ox - x) || Math.sign(p.x - x) || 1;
+        p.x = x + side * (reach + 0.01);
+        if (p.mouse === null && Math.abs(laneX(p.lane) - x) < reach) p.lane = laneAt(p.x + side * LANE_W * 0.45);
+        if (!(this.time - o.scraped < 0.25)) { o.scraped = this.time; this.emit('scrape', { x: p.x - side * 0.5, side, edge: true }); }
+        continue;
+      }
+      // Long walls push back when brushed from the side instead of killing.
+      if (o.type === 'wall' && Math.abs(ox - x) >= reach - 0.02 && ds < -PLAYER.halfLen) {
+        const side = Math.sign(ox - x) || 1;
+        p.x = x + side * reach;
+        if (p.mouse === null) p.lane = laneAt(p.x);
+        if (!(this.time - o.scraped < 0.25)) { o.scraped = this.time; this.emit('scrape', { x: p.x - side * 0.5, side }); }
+        continue;
+      }
+      if (this.invuln > 0) { o.dead = true; o.row.hit = true; this.emit('ghost', { o, x }); continue; }
+      this.hit(o, x);
+      if (!this.alive) return;
+    }
+  }
+  // A near miss is leaving a collision course at the last instant, or shaving past an edge.
+  passObstacle(o) {
+    if (o.row.near || o.row.hit || this.invincible) return;
+    const p = this.p, dt = this.time - o.danger, gap = Math.abs(p.x - o.x) - o.hw - PLAYER.halfW, vertical = gap < 0;
+    if (dt < (vertical ? 0.17 : 0.24) || (!vertical && gap < 0.28 && o.type !== 'wall')) {
+      const st = this.stats;
+      o.row.near = true;
+      st.near++; st.nearStreak++; st.bestNearStreak = Math.max(st.bestNearStreak, st.nearStreak);
+      const pts = this.addScore(SCORE.near * (this.mode.nearMul || 1) * (1 + Math.min(st.nearStreak - 1, 4) * 0.25));
+      this.addEnergy(ENERGY.near); this.addCombo(3, true);
+      this.emit('near', { pts, streak: st.nearStreak, side: vertical ? 0 : Math.sign(o.x - p.x) || 1, o });
+    }
+  }
+  passRows() {
+    for (const r of this.gen.rows) {
+      if (r.end > this.dist - PLAYER.halfLen - 0.5) break;
+      if (r.passed) continue;
+      r.passed = true;
+      if (r.hit) continue;
+      this.stats.dodges++;
+      if (!r.near) this.stats.nearStreak = 0;
+      this.addCombo(1, false); this.addEnergy(ENERGY.dodge); this.emit('dodge');
+    }
+    for (const ph of this.gen.phrases) {
+      if (ph.end > this.dist) break;
+      if (ph.done) continue;
+      ph.done = true;
+      if (!ph.hit && ph.orbs >= 6 && ph.got >= ph.orbs * 0.85) {
+        this.stats.perfect++;
+        const pts = this.addScore(SCORE.perfect);
+        this.addEnergy(ENERGY.perfect); this.addCombo(5, true); this.emit('perfect', { pts });
+      }
+    }
+  }
+  collect(dt) {
+    const p = this.p, hot = this.od > 0, cy = p.y + p.h * 0.6;
+    for (const o of this.gen.orbs) {
+      const ds = o.s - this.dist;
+      if (ds > 46) break;
+      if (o.got || ds < -2.5) continue;
+      if (hot || o.pull > 0) { // OVERDRIVE pulls everything in
+        o.pull = Math.min(1, o.pull + dt * 4);
+        const k = 1 - Math.exp(-dt * 26 * o.pull * (1 - clamp(ds / 46, 0, 1)));
+        o.px += (p.x - o.px) * k; o.py += (cy - o.py) * k;
+      }
+      const m = this.magnet;
+      if (Math.abs(ds) < 1.3 * m && Math.abs(o.px - p.x) < (o.prism ? 1.3 : 1.15) * m && Math.abs(o.py - cy) < 1.25 * m) this.take(o, hot);
+    }
+  }
+  take(o, hot) {
+    o.got = true;
+    if (o.phrase) o.phrase.got++;
+    this.orbStreak++; this.orbT = 0.9; this.stats.orbs++;
+    if (o.prism) this.stats.prisms++;
+    const pts = this.addScore((o.prism ? SCORE.prism : SCORE.orb) * (hot ? OD.orbValue : 1));
+    if (hot) this.extend(o.prism ? 0.8 : OD.orbExtend); else this.addEnergy(o.prism ? ENERGY.prism : ENERGY.orb);
+    this.addCombo(o.prism ? 5 : 1, true);
+    this.emit('orb', { o, pts, streak: this.orbStreak, prism: o.prism, hot });
+  }
+
+  // ---- outcomes ----------------------------------------------------------
+  extend(t) { // Good play stretches OVERDRIVE, up to a hard ceiling.
+    const add = Math.min(t, this.odMax - this.odUsed, this.odTime - this.od);
+    if (add > 0) { this.od += add; this.odUsed += add; }
+  }
+  smash(o, x) {
+    const hot = this.od > 0;
+    o.dead = true; o.row.near = true;
+    let pts = 0;
+    if (hot) {
+      this.stats.smashes++; this.odSmash++;
+      pts = this.addScore(SCORE.smash); this.extend(OD.smashExtend); this.addCombo(1, true);
+    }
+    this.emit('smash', { o, x, pts, n: this.odSmash });
+  }
+  hit(o, x) {
+    const m = this.mode;
+    o.dead = true; o.row.hit = true;
+    if (o.row.phrase) o.row.phrase.hit = true;
+    this.stats.nearStreak = 0;
+    if (m.zen) { this.invuln = 0.5; this.slow = 0.18; this.emit('ghost', { o, x, zen: true }); return; }
+    this.stats.hits++; this.lastHit = this.dist;
+    const lost = this.combo;
+    this.setCombo(0);
+    if (m.lethal && this.shield <= 0) {
+      this.alive = false; this.stats.bestSmash = Math.max(this.stats.bestSmash, this.odSmash);
+      this.emit('death', { o, x, lost }); return;
+    }
+    if (m.lethal) { this.shield--; this.shieldT = 0; }
+    if (m.hitPenalty) this.timeLeft = Math.max(0.01, this.timeLeft - m.hitPenalty);
+    this.invuln = 1.6; this.slow = 0.5;
+    this.emit('hit', { o, x, lost, penalty: m.hitPenalty });
+  }
+  addScore(base) { const pts = Math.round(base * this.multTotal); this.score += pts; return pts; }
+  addEnergy(e) {
+    if (this.od > 0) return;
+    this.energy = Math.min(100, this.energy + e * (this.mode.energyMul || 1));
+    if (this.energy >= 100 && !this.ready) { this.ready = true; this.emit('ready'); }
+  }
+  addCombo(n, refresh) { if (refresh) this.comboT = this.comboTime; this.setCombo(this.combo + n); }
+  setCombo(c) {
+    const old = this.mult;
+    let t = 0; while (t + 1 < COMBO_TIERS.length && c >= COMBO_TIERS[t + 1]) t++;
+    this.combo = c; this.mult = t + 1;
+    this.stats.maxCombo = Math.max(this.stats.maxCombo, c); this.stats.maxMult = Math.max(this.stats.maxMult, this.mult);
+    if (this.mult !== old) this.emit('mult', { up: this.mult > old, mult: this.mult });
+  }
+  fadeCombo() { // Running dry costs one tier at a time, so there is always a chance to save it.
+    this.comboT = 1.3;
+    this.setCombo(this.mult > 1 ? COMBO_TIERS[this.mult - 1] - 1 : 0);
+    this.emit('fade');
+  }
+}

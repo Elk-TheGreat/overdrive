@@ -1,0 +1,116 @@
+// Shared gameplay constants. 1 world unit = 1 metre.
+export const LANES = 5;
+export const LANE_W = 2.2;
+export const laneX = (l) => (l - (LANES - 1) / 2) * LANE_W;
+export const TRACK_HALF = (LANES * LANE_W) / 2;
+
+export const PLAYER = {
+  halfW: 0.5, halfLen: 0.7, height: 1.0, slideHeight: 0.5,
+  jumpHeight: 2.4, jumpTime: 0.62, slideTime: 0.58,
+  laneSharpness: 27, mouseSharpness: 32, jumpBuffer: 0.2,
+  edgeGrace: 0.34, // clipping a hazard's edge by less than this slides you off it instead of crashing
+};
+PLAYER.gravity = (8 * PLAYER.jumpHeight) / PLAYER.jumpTime ** 2;
+PLAYER.jumpVel = (4 * PLAYER.jumpHeight) / PLAYER.jumpTime;
+
+export const VIEW_AHEAD = 340;
+
+export const SCORE = { metre: 2, orb: 50, prism: 600, near: 250, smash: 200, perfect: 1500, portal: 1000, discover: 2500 };
+export const ENERGY = { orb: 1.5, prism: 15, near: 6, perfect: 12, dodge: 0.6 };
+// Combo needed for each multiplier step (index 0 = x1).
+export const COMBO_TIERS = [0, 12, 30, 60, 105, 170, 260, 380];
+export const COMBO_TIME = 4.0;
+
+export const OD = { time: 6, maxTime: 11, speed: 1.42, orbExtend: 0.05, smashExtend: 0.14, grace: 1.3, orbValue: 3 };
+
+export const MODES = {
+  classic: {
+    id: 'classic', name: 'CLASSIC', tag: 'Endless. Faster every second.',
+    v0: 44, vMax: 108, vLen: 4600, diffOffset: 0, diffLen: 4600,
+    startEnergy: 50, shield: 1, regen: 16, lethal: true,
+  },
+  time: {
+    id: 'time', name: 'TIME ATTACK', tag: '75 seconds. Every hit costs five.',
+    v0: 56, vMax: 108, vLen: 4200, diffOffset: 500, diffLen: 4600,
+    startEnergy: 60, shield: 0, regen: 0, lethal: false, limit: 75, hitPenalty: 5,
+  },
+  zen: {
+    id: 'zen', name: 'ZEN', tag: 'Nothing can stop you. Just flow.',
+    v0: 46, vMax: 60, vLen: 6000, diffOffset: 0, diffLen: 30000, gapScale: 1.45, zen: true,
+    startEnergy: 40, shield: 0, regen: 0, lethal: false,
+  },
+  daily: {
+    id: 'daily', name: 'DAILY CHALLENGE', tag: 'One course a day, the same for everyone.',
+    v0: 50, vMax: 108, vLen: 4300, diffOffset: 350, diffLen: 4400,
+    startEnergy: 50, shield: 1, regen: 0, lethal: true,
+  },
+};
+export const MODE_ORDER = ['classic', 'time', 'zen', 'daily'];
+
+export const DAILY_MODS = [
+  { id: 'surge', name: 'SURGE', desc: 'Everything runs 10% faster', apply: (m) => { m.v0 *= 1.1; m.vMax *= 1.08; } },
+  { id: 'reactor', name: 'REACTOR', desc: 'Energy charges twice as fast', apply: (m) => { m.energyMul = 2; } },
+  { id: 'swarm', name: 'SWARM', desc: 'Starts deep in the difficulty curve', apply: (m) => { m.diffOffset = 1600; } },
+  { id: 'glass', name: 'GLASS', desc: 'No shield. Near misses pay double', apply: (m) => { m.shield = 0; m.nearMul = 2; } },
+  { id: 'static', name: 'STATIC', desc: 'Moving hazards from the first second', apply: (m) => { m.early = true; m.diffOffset = 900; } },
+];
+
+// ---- Levels: fixed courses, one per world, each on three difficulties -------------------------
+export const DIFFS = {
+  easy: { id: 'easy', name: 'EASY', tag: 'Slower, roomier, three shields that recharge.', speed: 0.86, gap: 1.22, diff: -500, shield: 3, regen: 9 },
+  medium: { id: 'medium', name: 'MEDIUM', tag: 'The course as designed. One shield.', speed: 1, gap: 1, diff: 0, shield: 1, regen: 16 },
+  hard: { id: 'hard', name: 'HARD', tag: 'Faster and denser. No shield.', speed: 1.12, gap: 0.92, diff: 1300, shield: 0, regen: 0 },
+};
+export const DIFF_ORDER = ['easy', 'medium', 'hard'];
+const LV = (name, world, len, at, phrases, intro) => ({ name, world, len, at, phrases, intro });
+export const LEVELS = [
+  LV('FIRST LIGHT', 'meridian', 1300, 0, ['scatter', 'hurdles', 'ducks'], 'Go around magenta, jump cyan, slide under violet'),
+  LV('LOW TIDE', 'coast', 1500, 150, ['scatter', 'hurdles', 'ducks', 'pits', 'weave'], 'New: pits. Jump the cyan-rimmed gaps'),
+  LV('UNDERTOW', 'reef', 1700, 300, ['scatter', 'weave', 'movers', 'corridor', 'pits'], 'Movers drift, then lock into their lane'),
+  LV('SANDSTORM', 'dune', 1900, 500, ['scatter', 'popups', 'needle', 'pits', 'hurdles'], 'Pop-ups rise from the road. Read the floor'),
+  LV('WHITEOUT', 'frost', 2100, 700, ['weave', 'shifters', 'slalom', 'drops', 'ducks'], 'New: drops. Blocks fall from the sky'),
+  LV('SUGAR CRASH', 'candy', 2300, 900, ['mixed', 'crushers', 'scatter', 'hurdles', 'popups'], 'New: crushers slide in from the sides'),
+  LV('NIGHT SHIFT', 'haunt', 2500, 1100, ['drops', 'squeeze', 'popups', 'corridor', 'shifters'], 'The road closes in. Keep calm'),
+  LV('MELTDOWN', 'caldera', 2700, 1400, ['pits', 'crushers', 'needle', 'movers', 'mixed'], 'Everything moves. Trust the telegraphs'),
+  LV('OVERGROWN', 'canopy', 2900, 1700, ['slalom', 'drops', 'weave', 'corridor', 'crushers', 'pits'], 'Long weaves through the jungle'),
+  LV('CORE BREACH', 'hexcore', 3100, 2000, ['movers', 'shifters', 'needle', 'squeeze', 'crushers', 'popups'], 'Tight gaps at speed'),
+  LV('REFRACTION', 'prism', 3400, 2400, ['mixed', 'slalom', 'drops', 'pits', 'shifters', 'gauntlet'], 'Every hazard, mixed'),
+  LV('THE LINE', 'blackline', 3800, 2900, ['gauntlet', 'needle', 'crushers', 'drops', 'pits', 'squeeze', 'movers'], 'The final run'),
+];
+export function levelMode(i, diff) {
+  const L = LEVELS[i], D = DIFFS[diff];
+  return {
+    id: 'level', name: `LEVEL ${i + 1}`, level: i, diff, length: L.len, phrases: L.phrases,
+    v0: (44 + i * 1.6) * D.speed, vMax: (68 + i * 3.4) * D.speed, vLen: 2600, diffOffset: Math.max(0, L.at + D.diff), diffLen: 4600, gapScale: D.gap,
+    startEnergy: 40, shield: D.shield, regen: D.regen, lethal: true,
+  };
+}
+export const STAR_ORBS = 0.7; // the energy star: a clean line through a level collects 76-86%
+export const levelSeed = (i) => 7700 + i * 131; // the same course every time: it can be learned
+
+// ---- Upgrades: bought with FLUX, earned by racing. Never used in the Daily Challenge ------------
+export const UP_COST = [250, 600, 1200, 2400, 4500];
+export const UPGRADES = [
+  { id: 'shield', name: 'SHIELD CAPACITOR', desc: 'Your shield recharges faster', show: (l) => `${(16 * (1 - 0.08 * l)).toFixed(1)} s recharge (Classic)` },
+  { id: 'magnet', name: 'ORB MAGNET', desc: 'Collect energy from further away', show: (l) => `+${l * 12}% pickup range` },
+  { id: 'core', name: 'OVERDRIVE CORE', desc: 'OVERDRIVE lasts longer', show: (l) => `${(6 + l * 0.5).toFixed(1)} s base` },
+  { id: 'charge', name: 'PRE-CHARGE', desc: 'Start every run with more energy', show: (l) => `${Math.min(100, 50 + l * 8)}% start (Classic)` },
+  { id: 'keeper', name: 'COMBO KEEPER', desc: 'Your combo waits longer before fading', show: (l) => `${(4 + l * 0.35).toFixed(2)} s window` },
+];
+export function applyUpgrades(m, up = {}) {
+  const l = (k) => Math.max(0, Math.min(5, up[k] | 0));
+  if (m.regen) m.regen *= 1 - 0.08 * l('shield');
+  m.magnet = 1 + 0.12 * l('magnet');
+  m.odTime = OD.time + 0.5 * l('core'); m.odMax = OD.maxTime + 0.8 * l('core');
+  m.startEnergy = Math.min(100, m.startEnergy + 8 * l('charge'));
+  m.comboTime = COMBO_TIME + 0.35 * l('keeper');
+  return m;
+}
+export const fluxFor = (run) => Math.floor((run.score / 2500 + run.dist / 45) * (run.mode === 'zen' ? 0.5 : 1));
+
+// UTC, so the course changes at the same moment for every player.
+export const dailyKey = (d = new Date()) => d.toISOString().slice(0, 10);
+export const baseSpeed = (m, s) => m.v0 + (m.vMax - m.v0) * (1 - Math.exp(-s / m.vLen));
+export const difficulty = (m, s) => 1 - Math.exp(-(s + m.diffOffset) / m.diffLen);
+// Displayed speed is stylised: it keeps the arcade feel while staying proportional.
+export const toKmh = (v) => v * 9;

@@ -1,0 +1,112 @@
+// Headless checks: every course must be survivable, deterministic and sensibly balanced.
+import assert from 'node:assert';
+import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS } from '../src/core/config.js';
+import { Sim } from '../src/game/sim.js';
+import { Bot } from '../src/game/bot.js';
+import { RNG } from '../src/core/rng.js';
+import { Generator } from '../src/game/generator.js';
+import { Deck, portalAt } from '../src/game/worlds.js';
+
+function run(mode, seed, secs, botOpts = {}, dt = 1 / 60) {
+  const sim = new Sim({ ...mode }, seed), bot = new Bot(botOpts), ev = {};
+  let last = null;
+  for (let t = 0; t < secs && sim.alive && !sim.over; t += dt) {
+    bot.update(sim); sim.update(dt);
+    for (const e of sim.events) {
+      ev[e.type] = (ev[e.type] || 0) + 1;
+      if (e.type === 'hit' || e.type === 'death' || (e.type === 'ghost' && e.zen)) last = { t: sim.time, d: sim.dist, type: e.o.type, ph: e.o.row.phrase?.name };
+    }
+    sim.events.length = 0;
+  }
+  return { sim, ev, last };
+}
+
+// 1. Fairness: the guaranteed path never takes damage, in any mode, at any frame rate.
+const fails = [];
+let total = 0, orbs = 0, perfect = 0;
+const check = (id, seed, r) => { total++; orbs += r.sim.stats.orbs; perfect += r.sim.stats.perfect; if (r.last) fails.push({ id, seed, ...r.last }); };
+for (const mode of Object.values(MODES)) for (let seed = 1; seed <= 120; seed++)
+  check(mode.id, seed, run({ ...mode, limit: mode.limit ? 240 : 0 }, seed * 7919, 240, { useOD: seed % 2 === 0 }, [1 / 30, 1 / 60, 1 / 144][seed % 3]));
+for (const mod of DAILY_MODS) for (let seed = 1; seed <= 40; seed++) {
+  const m = { ...MODES.daily }; mod.apply(m);
+  check(mod.id, seed, run(m, seed, 180));
+}
+console.log(`fairness: ${total - fails.length}/${total} courses cleared; avg orbs ${(orbs / total).toFixed(0)}, perfects ${(perfect / total).toFixed(1)}`);
+if (fails.length) console.log(fails.slice(0, 12));
+assert.equal(fails.length, 0, 'a guaranteed path was not survivable');
+
+// 2. Determinism: same seed, same layout, however far ahead it is generated at a time.
+const layout = (step) => {
+  const g = new Generator(MODES.daily, 42);
+  for (let s = step; s <= 6000; s += step) g.ensure(s);
+  return g.obstacles.filter((o) => o.s < 5500).map((o) => `${o.type}${o.s.toFixed(5)},${o.x}`).join('|');
+};
+assert.equal(layout(7), layout(1500));
+console.log('determinism: ok');
+
+// 3. Balance: simulated imperfect pilots.
+for (const err of [0.12, 0.06, 0.03, 0.015]) {
+  const ts = [], sc = [];
+  for (let i = 0; i < 80; i++) {
+    const r = new RNG(i), { sim } = run(MODES.classic, i * 31 + 5, 600, { err, useOD: true, rand: () => r.next() });
+    ts.push(sim.time); sc.push(sim.score);
+  }
+  ts.sort((a, b) => a - b); sc.sort((a, b) => a - b);
+  console.log(`pilot missing ${(err * 100).toFixed(1)}% of reads: median ${ts[40].toFixed(0)}s (${ts[12].toFixed(0)}-${ts[68].toFixed(0)}s), score ${Math.round(sc[40])}`);
+}
+
+// 4. OVERDRIVE pacing for a clean run.
+const { sim, ev } = run(MODES.classic, 5, 60, { useOD: true });
+console.log('60s clean run:', Math.round(sim.score), 'pts', Math.round(sim.dist), 'm', Math.round(sim.stats.maxSpeed), 'km/h', JSON.stringify(ev));
+
+// 5. An idle player loses quickly; zen and time attack never kill.
+const idle = (m) => { const s = new Sim({ ...MODES[m] }, 9); while (s.alive && !s.over && s.time < 120) { s.update(1 / 60); s.events.length = 0; } return s; };
+const c = idle('classic'), z = idle('zen'), t = idle('time');
+assert(!c.alive && c.time < 40); assert(z.alive && z.time >= 120); assert(t.over && t.alive);
+console.log(`idle: classic dies at ${c.time.toFixed(1)}s, zen survives, time attack ends at ${t.time.toFixed(1)}s`);
+
+// 6. Near misses: a dodge at the last instant counts, an early one does not.
+const dodge = (secs) => {
+  const s = new Sim({ ...MODES.classic }, 1), w = s.gen.obstacles.find((o) => o.type === 'block');
+  s.gen.obstacles = [w]; s.gen.rows = [w.row]; w.x = 0; w.amp = 0; s.gen.ensure = () => {};
+  let moved = false;
+  while (!w.passed && s.alive && !s.stats.hits) { if (!moved && w.s - s.dist < s.speed * secs) { s.move(1); moved = true; } s.update(1 / 120); }
+  return s.stats;
+};
+assert.equal(dodge(0.18).near, 1); assert.equal(dodge(0.18).hits, 0); assert.equal(dodge(0.5).near, 0); assert.equal(dodge(0.02).hits, 1);
+console.log('near misses: ok');
+
+// 7. Portals: always two new choices, clear road around them, and the chosen side decides the world.
+{
+  let seen = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = new Generator(MODES.classic, seed); g.ensure(12000);
+    for (let n = 1; portalAt(n) < 11000; n++) for (const o of g.obstacles) assert(o.s + o.len < portalAt(n) - 40 || o.s > portalAt(n) + 44, `hazard crowds portal ${n} (seed ${seed})`);
+    const { sim, ev } = run(MODES.classic, seed, 90); seen += sim.visited.length; assert.equal(ev.portal, sim.sector - 1);
+    const d = new Deck(seed); let cur = 'meridian'; const first = [cur];
+    for (let i = 0; i < 30; i++) { const w = d.draw(cur, first); assert(w.length === 2 && w[0] !== w[1] && !w.includes(cur)); cur = w[i % 2]; if (i < 11) assert(!first.includes(cur)); if (!first.includes(cur)) first.push(cur); }
+  }
+  for (const side of [-1, 1]) { const s = new Sim({ ...MODES.zen }, 3); const [a, b] = s.portal.worlds; s.move(side); while (s.sector === 1) s.update(1 / 60); assert.equal(s.world, side < 0 ? a : b); }
+  console.log(`portals: ok, ${(seen / 60).toFixed(1)} worlds in a 90 s run`);
+}
+console.log('ALL PASSED');
+
+// 8. New hazards appear, and every level is beatable on every difficulty and frame rate.
+{
+  const seen = {};
+  for (let seed = 1; seed <= 40; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(6000); for (const o of s.gen.obstacles) seen[o.type] = (seen[o.type] || 0) + 1; }
+  for (const t of ['pit', 'crusher', 'drop']) assert.ok(seen[t] > 20, `${t} never generated`);
+  let n = 0, worst = 0; const ratios = [];
+  for (let i = 0; i < LEVELS.length; i++) for (const d of DIFF_ORDER) for (const dt of [1 / 30, 1 / 60, 1 / 144]) {
+    const s = new Sim(levelMode(i, d), levelSeed(i), LEVELS[i].world), b = new Bot();
+    let hits = 0; while (s.alive && !s.over && s.time < 400) { b.update(s); s.update(dt); for (const e of s.events) if (e.type === 'hit' || e.type === 'death') hits++; s.events.length = 0; }
+    assert.ok(s.finished && hits === 0, `level ${i + 1} ${d} not cleared (${hits} hits at ${s.dist | 0} m)`);
+    worst = Math.max(worst, s.time); n++;
+    if (dt === 1 / 60 && d === 'medium') { ratios.push((s.stats.orbs / s.gen.orbTotal).toFixed(2)); assert.ok(s.stats.orbs >= s.gen.orbTotal * STAR_ORBS, `level ${i + 1}: clean run collects ${s.stats.orbs}/${s.gen.orbTotal}`); }
+  }
+  // identical layout every time
+  const lay = (i) => { const s = new Sim(levelMode(i, 'medium'), levelSeed(i)); s.gen.ensure(2000); return s.gen.obstacles.map((o) => `${o.type}${o.s.toFixed(2)}`).join(); };
+  assert.equal(lay(4), lay(4));
+  console.log(`levels: ${n} level runs cleared, longest ${worst.toFixed(0)} s; clean-run energy share ${ratios.join(' ')}; new hazards per 40 runs: pits ${seen.pit}, crushers ${seen.crusher}, drops ${seen.drop}`);
+}
+console.log('ALL PASSED (with levels)');
