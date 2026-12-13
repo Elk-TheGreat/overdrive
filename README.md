@@ -56,7 +56,9 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 
 **Songs** run about two minutes before they repeat, with a hook variation, a breakdown and a build back into the drop.
 
-The **Garage** films your craft live from three camera angles while you browse, with your trail, impact effects, energy shape and OVERDRIVE style in action.
+The **Garage** is a live showroom: your craft cruises an empty road under studio light while the camera circles it, and OVERDRIVE and impact effects play while their tabs are open.
+
+**Paint** has 17 jobs: Stock, Crimson, Cobalt, Volt, Toxic, Pearl and Ember from the start, plus Chrome, Frost, Inferno, Gold, Carbon, Tiger, Royal, Sunset, Circuit and Holo, which you unlock through achievements. Finishes include gloss, two-tone, fades, mirror chrome, tiger stripes, woven carbon, live circuitry and a shifting holographic coat.
 
 Reach a themed world through a portal and you can start runs there from the Garage. Hexcore, Prism Void and Blackline unlock as starting points through achievements.
 
@@ -66,11 +68,22 @@ Twenty-four fixed courses in two circuits: the first takes you through twelve wo
 
 ## Upgrades
 
-Every run earns **FLUX**, and new level stars earn a bonus. Spend it on five upgrades with five ranks each: Shield Capacitor, Orb Magnet, OVERDRIVE Core, Pre-Charge and Combo Keeper. Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.
+Every run earns **FLUX**, and new level stars earn a bonus. Spend it on five upgrades with five ranks each: Shield Capacitor, Orb Magnet, OVERDRIVE Core, Pre-Charge and Combo Keeper.
+
+Each rank of **OVERDRIVE Core** raises your OVERDRIVE a level, and every level adds to the last:
+
+| Level | Name | Adds |
+|---|---|---|
+| LV1 | IGNITION | Warp tunnel, hex gates and an energy aura |
+| LV2 | ARC | Lightning around the craft; every smash adds extra combo |
+| LV3 | SHOCKWAVE | Launching OVERDRIVE blasts away every hazard in the next 45 m |
+| LV4 | HELIX | Light spirals coil through the tunnel; energy is worth double |
+| LV5 | SUPERNOVA | The tunnel burns in every colour and the gates spin; smashes score double |
+| LV6 | HYPERNOVA | Space twists around you; OVERDRIVE ends in a nova that clears 80 m | Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.
 
 ## Unlocks
 
-The 31 achievements unlock starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
+The 31 achievements unlock paint jobs, starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
 
 ## Good to know
 

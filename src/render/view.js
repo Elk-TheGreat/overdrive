@@ -43,12 +43,12 @@ export class View {
     this.fx = { trauma: 0, flash: 0, flashC: WHITE, shock: 0, shockR: 9, punch: 0, hurt: 0, kick: 0, chroma: 0 };
     this.opt = { blur: 0.25, shake: 0.5, flash: 0.6, bloom: 0.45, fov: 66 };
     this.camT = 0; this.garage = 0; this.offset = 0; this.orbit = 0; this.look = new THREE.Vector3(0, 1.2, -14);
-    this.shotT = 0; this.shot = 0; this.gP = new THREE.Vector3(5, 1.4, -1); this.gL = new THREE.Vector3(0, 0.8, -1.5);
+    this.spin = 2.3; this.gP = new THREE.Vector3(5, 1.4, -1); this.gL = new THREE.Vector3(0, 0.8, -1.5);
     this.time = 0; this.scale = 1; this.dead = false; this.fxShape = 0; this.x = 0; this.y = 0;
     this.setOD('hyperlight');
   }
   setOD(id) { this.odStyle = OD_STYLES[id] || OD_STYLES.hyperlight; this.post.u.uStyle.value = this.odStyle.style; this.post.u.uTint.value.copy(this.odStyle.tint); }
-  equip(e) { this.env.set(e.env); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
+  equip(e) { this.env.set(e.env); this.ship.setPaint(e.paint); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
   configure(s) {
     const q = this.q = QUALITY[s.quality] || QUALITY.high;
     Object.assign(this.opt, { blur: s.blur, shake: s.shake, flash: s.flash, bloom: s.bloom, fov: s.fov });
@@ -91,11 +91,19 @@ export class View {
       case 'mult': if (e.up) { f.punch += 0.3; P.emit(p.x, y, 0, 0, 0, -4, 0.45, VIO, 1.3, 1.6, SHAPE.ring, 0); } break;
       case 'ready': P.emit(p.x, y, 0, 0, 0, 0, 0.6, CYAN, 1.2, 2, SHAPE.ring, 0); this.flash(CYAN, 0.08); break;
       case 'overdrive':
-        this.flash(WHITE, 0.75); this.shock(1.5); f.punch += 2.4; f.chroma = 2.2; this.shake(0.85);
+        { const t = e.tier || 0; this.flash(WHITE, 0.75); this.shock(1.5 + t * 0.15); f.punch += 2.4 + t * 0.3; f.chroma = 2.2 + t * 0.4; this.shake(0.85);
+        if (t >= 1) for (let i = 0; i < t + 1; i++) P.emit(p.x, y, 0, 0, 0, 0, 0.5 + i * 0.12, i % 2 ? this.odStyle.pal.b : WHITE, 1.4, 3.5 + i * 2.2, SHAPE.ring, 0);
+        if (t >= 4) P.burst(120, { x: p.x, y, speed: 34, life: 1.1, colors: [C('#ff3fa8'), C('#ffd21a'), C('#4dff3a'), C('#19e3ff'), C('#9a5cff')], size: 0.55, gain: 2.6, shape: fxs, scroll: 0.05 }); }
         P.burst(170, { x: p.x, y, speed: 26, life: 0.9, colors: [WHITE, this.odStyle.pal.a, this.odStyle.pal.b], size: 0.6, gain: 2.4, shape: fxs, scroll: 0.1 });
         for (let i = 0; i < 4; i++) P.emit(p.x, y, -i * 4, 0, 0, -20 - i * 14, 0.8, i % 2 ? WHITE : this.odStyle.pal.a, 1.3, 3 + i, SHAPE.ring, 0);
         break;
       case 'odend': this.shock(0.6); f.punch -= 1.2; f.chroma = 0.8; break;
+      case 'blast': { // LV3 SHOCKWAVE on launch, LV6 nova at the end
+        this.warp.blast(e.range, e.nova); this.shock(e.nova ? 2 : 1.3); this.shake(e.nova ? 0.7 : 0.45); f.chroma = Math.max(f.chroma, e.nova ? 2.5 : 1.4);
+        if (e.nova) { this.flash(WHITE, 0.55); f.punch += 1.5; }
+        P.burst(e.nova ? 160 : 90, { x: p.x, y: 0.6, z: -2, w: 7, h: 0.4, speed: 9, back: -60, up: 3, life: 0.8, colors: e.nova ? [WHITE, C('#ff3fa8'), C('#ffd21a'), C('#19e3ff')] : [WHITE, this.odStyle.pal.a, this.odStyle.pal.b], size: 0.5, gain: 2.4, shape: fxs, scroll: 0.1 });
+        break;
+      }
       case 'smash': {
         const o = e.o, wide = Math.min(o.hw * 2, 6);
         P.burst(34, { x: e.x, y: (o.y0 + Math.min(o.y1, 3)) / 2, z: -1, w: wide, h: Math.min(3, o.y1 - o.y0), speed: 13, back: -18, up: 4, life: 0.85, colors: HAZ[o.type], size: 0.75, gain: 1.7, shape: SHAPE.shard, scroll: 0.45, gravity: -20 });
@@ -170,14 +178,13 @@ export class View {
     const a = g > 0.01 ? -0.55 + Math.sin(this.orbit) * 1.1 * g - 0.1 : -0.62 + Math.sin(this.orbit) * 0.1, R = 5.6 - g * 1.7;
     pM.set(p.x * 0.6 + Math.sin(a) * R, 1.35 + g * 0.45 + Math.sin(this.orbit * 1.3) * 0.12, Math.cos(a) * R);
     lM.set(p.x * 0.6, 0.75 - g * 0.25, -1.5 + g * 1.4);
-    if (g > 0.01) { // the garage: a camera crew films the craft from three angles in turn
-      if ((this.shotT += raw) > 6 || this.side == null) { if (this.shotT > 6) { this.shotT = 0; this.shot = (this.shot + 1) % SHOTS.length; } this.side = p.x > 0.5 ? -1 : 1; }
-      if (this.side > 0 && p.x > 1.6) this.side = -1; else if (this.side < 0 && p.x < -1.6) this.side = 1; // swing across when the craft crowds the lens
-      const [P, L, F] = SHOTS[this.shot], sx = this.x, sy = this.y; this.gF = damp(this.gF || 40, F, 2.4, raw);
-      this.gP.x = damp(this.gP.x, Math.max(-6.2, Math.min(6.2, sx + P[0] * (this.shot < 2 ? this.side : 1))), 2.4, raw); this.gP.y = damp(this.gP.y, P[1] + sy * 0.5, 2.4, raw); this.gP.z = damp(this.gP.z, P[2], 2.4, raw);
-      this.gL.x = damp(this.gL.x, sx + L[0] * (this.shot < 2 ? this.side : 1), 5, raw); this.gL.y = damp(this.gL.y, L[1] + sy * 0.7, 5, raw); this.gL.z = damp(this.gL.z, L[2], 3, raw);
+    if (g > 0.01) { // the showroom: a slow turntable around the craft, close enough to see every panel
+      this.spin += raw * 0.28; const a2 = this.spin, sx = this.x, sy = this.y, R2 = 4.9 + Math.sin(a2 * 0.5) * 0.5;
+      this.gP.set(sx + Math.sin(a2) * R2, 1.05 + Math.sin(a2 * 0.7 + 1) * 0.5 + sy * 0.6, Math.cos(a2) * R2 + 0.2);
+      this.gL.set(sx, 0.48 + sy * 0.8, 0.2); this.gF = 33;
       pM.lerp(this.gP, g); lM.lerp(this.gL, g);
     }
+    this.ship.paint.uShow.value = g;
     pG.set(this.x * 0.78, 5.3 + this.y * 0.25 - (p.slide > 0 ? 0.35 : 0) - od * 0.35, 7.6 + pull + od * 0.5); lG.set(this.x * 0.6, 0.55 + this.y * 0.15, -14);
     cam.position.lerpVectors(pM, pG, e); this.look.lerpVectors(lM, lG, e);
     const s = f.trauma * f.trauma * o.shake, t = this.time * 31, rum = (U.uSpeed.value * 0.012 + od * 0.03) * o.shake * e;
@@ -195,12 +202,13 @@ export class View {
     // composite
     const u = this.post.u;
     vp.set(U.uCurve.value.x * 14400, 1.2 + U.uCurve.value.y * 14400, -120).project(cam);
-    u.uCenter.value.set(vp.x * 0.5 + 0.5, vp.y * 0.5 + 0.5);
+    const cl = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(2, v)) : 0.5); u.uCenter.value.set(cl(vp.x * 0.5 + 0.5), cl(vp.y * 0.5 + 0.5));
     u.uTime.value = this.time; u.uOD.value = od; u.uBloom.value = o.bloom * (0.62 + od * 0.3 + beat * 0.05);
     u.uBlur.value = o.blur * e * (U.uSpeed.value * 0.16 + od * 0.2 + Math.max(0, f.punch) * 0.06);
     u.uChroma.value = (0.0004 + U.uSpeed.value * 0.0006 + od * 0.003 + f.chroma * 0.011) * (od > 0.2 && this.odStyle.style === 2 ? 1.8 : 1);
     u.uFlash.value.set(f.flashC.r, f.flashC.g, f.flashC.b, Math.min(0.85, f.flash * o.flash)); u.uHurt.value = f.hurt * (0.3 + 0.7 * o.flash);
     u.uShock.value.set(this.scr(0), this.scr(1), f.shockR, f.shock);
+    u.uRain.value = damp(u.uRain.value, sim.od > 0 && sim.odTier >= 4 ? 1 : 0, 4, raw); this.nova = damp(this.nova || 0, sim.od > 0 && sim.odTier >= 5 ? od : 0, 3, raw); u.uNova.value = this.nova * Math.min(1, o.flash * 2 + 0.3);
     u.uSat.value = damp(u.uSat.value, this.dead ? 0.25 : (this.env.air.mesh.visible ? 1.25 : 1) * (1 - sim.warpBlend * 0.35), 3, raw); u.uWarp.value = sim.warpBlend;
   }
   scr(i) { if (!i) { vs.set(this.ship.group.x, this.ship.group.y + 0.3, 0).project(this.cam); return vs.x * 0.5 + 0.5; } return vs.y * 0.5 + 0.5; }
@@ -215,9 +223,4 @@ export class View {
     this.portals.show(false); this.env.set(id); this.boss.off();
   }
 }
-// garage camera angles: [position, look-at] relative to the craft
-// (side and front stand outside the track, so nothing on the road flies through the lens)
-// (side and front stand on whichever half of the road has more room; anything about to hit the lens is hidden)
-export const SHOTS = [[[5.6, 1.7, -0.6], [-0.5, 0.7, 0.2], 40], [[2.8, 1.4, -8.5], [0, 0.7, 0.3], 38], [[-0.6, 2.3, 5.4], [0.2, 0.45, -1.5], 44]];
-export const SHOT_NAMES = ['SIDE CAM', 'FRONT CAM', 'CHASE CAM'];
 const pM = new THREE.Vector3(), pG = new THREE.Vector3(), lM = new THREE.Vector3(), lG = new THREE.Vector3(), vp = new THREE.Vector3(), vs = new THREE.Vector3();

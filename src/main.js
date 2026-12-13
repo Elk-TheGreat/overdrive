@@ -1,5 +1,5 @@
 // Game director: owns the state machine and connects simulation, view, audio and UI.
-import { MODES, DAILY_MODS, dailyKey, LEVELS, DIFFS, levelMode, levelSeed, applyUpgrades, fluxFor, UPGRADES, UP_COST } from './core/config.js';
+import { MODES, DAILY_MODS, dailyKey, LEVELS, DIFFS, levelMode, levelSeed, applyUpgrades, fluxFor, UPGRADES, UP_COST, OD_TIERS } from './core/config.js';
 import { hashString } from './core/rng.js';
 import { Save } from './core/save.js';
 import { Input } from './core/input.js';
@@ -8,7 +8,7 @@ import { Bot } from './game/bot.js';
 import { WORLDS } from './game/worlds.js';
 import { JUMP, SLIDE, POWERS } from './game/generator.js';
 import { Progression, ITEMS } from './game/progression.js';
-import { View, SHOT_NAMES } from './render/view.js';
+import { View } from './render/view.js';
 import { Audio } from './audio/audio.js';
 import { Hud, fmt } from './ui/hud.js';
 import { UI } from './ui/ui.js';
@@ -26,7 +26,7 @@ class Game {
       save: this.save, prog: this.prog, audio: this.audio, dailyInfo: () => this.daily(),
       play: () => this.play(), restart: () => this.restart(), playLevel: (i) => this.playLevel(+i), nextLevel: () => this.playLevel(this.result.level.next, this.level.diff),
       levelsOpen: () => { if (this.state === 'over') this.attract(); this.go('levels'); }, upgrades: () => this.go('upgrades'), buy: (id) => this.buy(id), resume: () => this.resume(), menu: () => this.menu(), finish: () => { this.ui.show(null); this.sim.alive = false; this.finish('RUN COMPLETE'); },
-      garage: () => { if (this.state === 'over') this.attract(); this.go('garage'); }, stats: () => this.go('stats'), settingsOpen: () => { this.back = this.state; this.state = 'settings'; this.ui.show('settings'); },
+      garage: () => { this.attract(); this.showroom(); this.go('garage'); }, stats: () => this.go('stats'), settingsOpen: () => { this.back = this.state; this.state = 'settings'; this.ui.show('settings'); },
       goBack: () => this.goBack(), back: () => this.goBack(), quit: () => this.quit(), settings: (k) => this.applySettings(k), equip: (c) => { this.equip(); this.preview(c); }, preview: (c) => this.preview(c),
     });
     this.state = 'menu'; this.slowmo = 1; this.slowT = 0; this.frames = []; this.scaleUps = 0; this.good = 0;
@@ -69,7 +69,7 @@ class Game {
   attract() { this.sim = new Sim({ ...ATTRACT }, (Math.random() * 1e9) | 0); this.sim.dist = 30; this.sim.boost = 0; this.bot = new Bot(); this.view.reset(); this.view.env.set(this.save.data.equipped.env); this.input.attach(null); this.hudOn(false); this.slowT = 0; }
   go(state) { this.state = state; this.ui.show(state); document.body.classList.remove('racing'); }
   menu() { const was = this.state; this.attract(); this.go('menu'); if (!['garage', 'stats', 'settings', 'bye'].includes(was) || !this.audio.music?.on) this.startMenuMusic(); }
-  goBack() { if (this.state === 'settings' && this.back === 'pause') { this.state = 'pause'; this.ui.show('pause', { zen: this.sim.mode.zen }); return; } this.go('menu'); if (this.audio.ready && !this.audio.music.on) this.startMenuMusic(); }
+  goBack() { if (this.state === 'garage') this.attract(); if (this.state === 'settings' && this.back === 'pause') { this.state = 'pause'; this.ui.show('pause', { zen: this.sim.mode.zen }); return; } this.go('menu'); if (this.audio.ready && !this.audio.music.on) this.startMenuMusic(); }
   hudOn(on) { $('hud').classList.toggle('show', on); }
   play() {
     const d = this.save.data, id = d.mode;
@@ -119,16 +119,21 @@ class Game {
     d.flux -= cost; d.up[id] = l + 1; this.save.write(); this.audio.unlock(); this.ui.refresh(); return true;
   }
   quit() { this.save.write(); this.go('bye'); this.audio.music?.stop(0.4); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(() => window.close(), 250); }
-  showcase(dt) { // the garage films the craft in action: OVERDRIVE and impacts go off on their own
-    const n = (this.demoT || 0) + dt; this.demoT = n;
-    if (Math.floor(n / 10.5) !== Math.floor((n - dt) / 10.5)) this.preview('od', true);
-    else if (Math.floor((n + 3) / 3.5) !== Math.floor((n + 3 - dt) / 3.5) && this.sim.od <= 0) this.preview('fx', true);
-    const el = document.getElementById('camname'), name = SHOT_NAMES[this.view.shot]; if (el && el.textContent !== name) el.textContent = name;
+  showroom() { // the garage: the craft cruises an empty road under studio light
+    const s = this.sim; s.mode = { ...s.mode, zen: true }; s.grace = 1e9; s.odTier = this.save.data.up.core | 0; this.bot = { update() {} }; this.demoT = 0;
+  }
+  showcase(dt) { // it banks and hops; OVERDRIVE and impacts play while their tab is open
+    const s = this.sim, n = (this.demoT || 0) + dt, tick = (every, off = 0) => Math.floor((n + off) / every) !== Math.floor((n + off - dt) / every); this.demoT = n;
+    for (const o of s.gen.obstacles) o.dead = true; for (const o of s.gen.orbs) o.got = true; for (const w of s.gen.pows) w.got = true;
+    s.setMouse(Math.sin(n * 0.5) * 0.32); s.grace = 1e9;
+    if (tick(7.5, 3)) s.jump();
+    const c = this.ui.cat;
+    if (c === 'od' && tick(8, 6) && s.od <= 0) this.preview('od', true);
+    if (c === 'fx' && tick(2.2)) this.preview('fx', true);
   }
   preview(c, auto) { // show the item off on the live craft
     if (this.state !== 'garage') return; const p = this.sim.p, v = this.view;
-    if (!auto && { trail: 1, od: 1 }[c]) { this.view.shot = 2; this.view.shotT = 0; } else if (!auto && c === 'fx') { this.view.shot = 0; this.view.shotT = 0; }
-    if (c === 'od') { this.sim.energy = 100; this.sim.od = 0; this.sim.overdrive(); this.sim.od = auto ? 3.2 : 2.4; }
+    if (c === 'od') { this.sim.energy = 100; this.sim.od = 0; this.sim.overdrive(); this.sim.od = 3.4; }
     if (c === 'fx') for (let i = 0; i < 3; i++) setTimeout(() => v.on({ type: 'orb', prism: true, o: { px: p.x + (i - 1) * 1.1, py: 1.2 } }, this.sim), i * 130);
   }
   key(c) {
@@ -146,12 +151,12 @@ class Game {
     const sim = this.sim, live = this.state === 'play', a = this.audio, h = this.hud, v = this.view;
     for (const e of sim.events) {
       if (!live && e.type === 'portal') continue; // only a live run changes worlds
-      if (!live && this.bot) { if (['orb', 'smash', 'overdrive', 'odend', 'jump', 'land'].includes(e.type)) { if (e.type === 'overdrive') a.overdrive?.call(a.ready ? a : { hit() {}, note() {}, duckMusic() {} }); v.on(e, sim); } continue; }
+      if (!live && this.bot) { if (['orb', 'smash', 'overdrive', 'odend', 'jump', 'land', 'blast'].includes(e.type)) { if (a.ready && e.type === 'overdrive') a.overdrive(e.tier); if (a.ready && e.type === 'blast') a.blast(e.nova); v.on(e, sim); } continue; }
       v.on(e, sim);
       const sx = innerWidth * Math.max(0.12, Math.min(0.88, v.scr(0))), sy = innerHeight * (1 - v.scr(1)) - innerHeight * 0.13, pan = Math.max(-0.8, Math.min(0.8, sim.p.x / 6));
       if (a.ready) switch (e.type) {
         case 'orb': a.orb(e.streak, e.prism, pan); break; case 'near': a.near(e.streak, e.side); break; case 'mult': a.mult(e.up, e.mult); break;
-        case 'overdrive': a.overdrive(); break; case 'odend': a.odend(); break; case 'ready': a.ready_(); break; case 'smash': a.smash(e.n, pan); break;
+        case 'overdrive': a.overdrive(e.tier); break; case 'blast': a.blast(e.nova); break; case 'odend': a.odend(); break; case 'ready': a.ready_(); break; case 'smash': a.smash(e.n, pan); break;
         case 'warn': a.warn(e.o.type === 'mover' || e.o.type === 'crusher' ? 'mover' : e.o.type === 'popup' || e.o.type === 'drop' ? 'popup' : 'shift', Math.max(-0.9, Math.min(0.9, e.x / 5))); break;
         case 'jump': a.jump(); break; case 'land': a.land(); break; case 'slide': a.slide(); break; case 'lane': a.lane(e.dir); break; case 'scrape': a.scrape(e.side * -0.7); break;
         case 'hit': a.collide(); break; case 'ghost': a.ghost(); break; case 'death': a.death(); break; case 'shield': a.shield(); break; case 'perfect': a.perfect(); break; case 'event': a.sector(); break; case 'eventEnd': if (e.ok) a.unlock(); break; case 'pad': a.pad(); break; case 'power': a.power(e.kind); break; case 'bubble': a.bubble(); break; case 'powerEnd': a.powerEnd(); break; case 'bossIn': a.bossIn(); a.music.boss = true; break; case 'finish': a.music.boss = false; break; case 'strike': a.strike(); break; case 'bossDown': a.bossDown(); a.music.boss = false; break; case 'bossEscape': a.odend(); a.music.boss = false; break; case 'portal': a.portal(); a.music.travel(e.world); break;
@@ -170,9 +175,10 @@ class Game {
         case 'pad': h.bump('mult'); break;
         case 'power': h.pop(POWERS[e.kind].name, POWERS[e.kind].desc, innerWidth / 2, innerHeight * (h.bannerOn() ? 0.5 : 0.36), 'power', POWERS[e.kind].tint); break;
         case 'bubble': h.pop('BARRIER BROKEN', 'Combo saved', innerWidth / 2, innerHeight * 0.36, 'power', POWERS.barrier.tint); break;
-        case 'overdrive': h.banner('OVERDRIVE', '', 'od'); this.slow(0.2, 0.4); break; // a beat of hit-stop, then the launch
+        case 'overdrive': h.banner('OVERDRIVE', `LV${e.tier + 1} ${OD_TIERS[e.tier].name}`, 'od'); this.slow(0.2, 0.4); break;
+        case 'blast': if (e.nova) h.banner('HYPERNOVA', e.n ? `${e.n} SMASHED` : '', 'od'); else if (e.n) h.pop('SHOCKWAVE', `${e.n} cleared`, innerWidth / 2, innerHeight * 0.3, 'power', '#ff5fd2'); break; // a beat of hit-stop, then the launch
         case 'odend': if (e.smashed > 3) h.banner(`${e.smashed} SMASHED`, 'OVERDRIVE complete', 'good'); break;
-        case 'smash': if (e.pts) { h.pop(`SMASH ${e.n}`, `+${fmt(e.pts)}`, sx + (Math.random() - 0.5) * 160, sy - 20, 'smash small'); } break;
+        case 'smash': if (e.pts && !e.blast) { h.pop(`SMASH ${e.n}`, `+${fmt(e.pts)}`, sx + (Math.random() - 0.5) * 160, sy - 20, 'smash small'); } break;
         case 'hit': h.pop(e.penalty ? `-${e.penalty} SECONDS` : 'SHIELD DOWN', e.lost > 5 ? `${e.lost} combo lost` : '', innerWidth / 2, innerHeight * 0.36, 'bad'); break;
         case 'portal': this.enterWorld(e); break;
         case 'shield': h.pop('SHIELD RESTORED', '', innerWidth / 2, innerHeight * 0.4, 'small'); break;
@@ -223,7 +229,7 @@ class Game {
       if (this.bot) this.bot.update(sim); else if (s === 'play') this.input.update(raw);
       if (sim.alive) sim.update(dt);
       else { sim.speed *= Math.exp(-dt * 1.6); sim.dist += sim.speed * dt; sim.gen.ensure(sim.dist + 340); sim.gen.prune(sim.dist - 16); } // wreckage coasts to a halt
-      if (MENUS.includes(s) && sim.od <= 0 && sim.dist > 60000) this.attract();
+      if (MENUS.includes(s) && sim.od <= 0 && sim.dist > 60000) { this.attract(); if (s === 'garage') this.showroom(); }
     }
     this.events();
     if (this.state === 'play') this.live(raw);

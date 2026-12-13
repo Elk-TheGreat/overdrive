@@ -52,7 +52,7 @@ export class Hud {
     const on = sim.od > 0, v = on ? sim.od / OD.time : sim.energy / 100, n = Math.ceil(v * SEGS - 0.001);
     if (this.c.seg !== n) { this.c.seg = n; this.segs.forEach((s, i) => s.classList.toggle('on', i < n)); }
     this.cls(this.root, 'od', on); this.cls(this.e.od, 'ready', !on && sim.energy >= 100); this.cls(this.e.od, 'ending', on && sim.od < 1.5);
-    this.txt('odl', on ? 'OVERDRIVE' : sim.energy >= 100 ? 'PRESS E' : 'ENERGY'); this.txt('odv', on ? sim.od.toFixed(1) : String(Math.floor(sim.energy)));
+    this.txt('odl', on ? `LV${(sim.odTier || 0) + 1} OVERDRIVE` : sim.energy >= 100 ? 'PRESS E' : 'ENERGY'); this.txt('odv', on ? sim.od.toFixed(1) : String(Math.floor(sim.energy)));
     this.powers(sim);
     this.txt('shield', !sim.mode.shield ? '' : sim.shield ? 'SHIELD UP' : sim.mode.regen ? `SHIELD ${Math.floor((sim.shieldT / sim.mode.regen) * 100)}%` : 'SHIELD LOST'); this.cls(this.e.shield, 'down', !!sim.mode.shield && !sim.shield);
     if (sim.mode.limit) { this.txt('time', sim.timeLeft.toFixed(sim.timeLeft < 10 ? 1 : 0)); this.cls(this.e.time, 'low', sim.timeLeft < 10); }

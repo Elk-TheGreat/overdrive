@@ -86,12 +86,15 @@ export class Audio {
     stack.forEach((n, i) => { this.note(this.root + n, 0.1, 0.45, { type: 'sawtooth', when: i * 0.035, det: -6 }); this.note(this.root + n, 0.1, 0.45, { type: 'triangle', when: i * 0.035 }); });
     this.hit('clap', 0.25, { rate: 1.2 });
   }
-  overdrive() {
+  overdrive(tier = 0) {
     this.hit('impact', 1.15); this.hit('crash', 0.4, { rate: 0.8 }); this.note(62, 0.24, 1.0, { type: 'sine', to: 24 });
     for (const [i, n] of [0, 7, 12, 19, 24].entries()) for (const d of [-14, 12]) this.note(this.root - 12 + n, 0.075, 1.1, { type: 'sawtooth', det: d, when: i * 0.012, pan: d / 20 });
     this.hit('whoosh', 0.9, { rate: 0.5, when: 0.3 }); this.hit('impact', 0.9, { rate: 0.7, when: 0.38 }); this.note(this.root - 24, 0.2, 1.6, { type: 'sawtooth', when: 0.38, to: this.root - 12 });
     this.duckMusic(0.12, 0.42, 0.05);
+    for (let k = 1; k <= tier; k++) this.note(this.root + 12 + [0, 7, 12, 19, 24][k - 1], 0.06, 1.2, { type: k > 3 ? 'square' : 'triangle', when: 0.38 + k * 0.06, pan: (k % 2 ? -1 : 1) * 0.4 }); // each level stacks a higher voice
+    if (tier >= 5) this.hit('riser', 0.5, { rate: 1.4, when: 0.4 });
   }
+  blast(nova) { this.hit('impact', nova ? 1.3 : 1, { rate: nova ? 0.55 : 0.8 }); this.hit('crash', nova ? 0.6 : 0.35, { rate: 0.7 }); this.hit('crunch', 0.7, { rate: 0.6, when: 0.05 }); this.note(this.root - 12, 0.18, 0.9, { type: 'sawtooth', to: this.root - 36 }); }
   power(kind) { const up = { magnet: [0, 4, 7, 12], double: [0, 12, 0, 12, 24], warp: [24, 19, 12, 7, 0], barrier: [0, 7, 12, 19], charge: [0, 5, 7, 12, 17, 19, 24] }[kind] || [0, 12];
     up.forEach((n, i) => this.note(this.root + 12 + n, 0.11, 0.35, { type: i % 2 ? 'square' : 'triangle', when: i * 0.045, pan: (i / up.length - 0.5) * 0.8 })); this.hit('riser', 0.25, { rate: 2.2 }); this.hit('bell', 0.3, { rate: 1.2 }); }
   bubble() { this.hit('glass', 0.9, { rate: 0.9 }); this.hit('impact', 0.5, { rate: 1.6 }); [12, 7, 0].forEach((n, i) => this.note(this.root + 12 + n, 0.1, 0.3, { type: 'triangle', when: i * 0.05 })); }

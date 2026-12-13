@@ -102,11 +102,20 @@ export const STAR_ORBS = 0.7; // the energy star: a clean line through a level c
 export const levelSeed = (i) => 7700 + i * 131; // the same course every time: it can be learned
 
 // ---- Upgrades: bought with FLUX, earned by racing. Never used in the Daily Challenge ------------
+// OVERDRIVE levels: each OVERDRIVE CORE upgrade adds a new layer on top of the last.
+export const OD_TIERS = [
+  { name: 'IGNITION', adds: 'Warp tunnel, hex gates and an energy aura' },
+  { name: 'ARC', adds: 'Lightning crackles around your craft; every smash adds extra combo' },
+  { name: 'SHOCKWAVE', adds: 'Launching OVERDRIVE blasts away every hazard in the next 45 m' },
+  { name: 'HELIX', adds: 'Twin light spirals coil through the tunnel; energy is worth double' },
+  { name: 'SUPERNOVA', adds: 'The tunnel burns in every colour, gates spin; smashes score double' },
+  { name: 'HYPERNOVA', adds: 'Space twists around you; OVERDRIVE ends in a nova that clears 80 m' },
+];
 export const UP_COST = [250, 600, 1200, 2400, 4500];
 export const UPGRADES = [
   { id: 'shield', name: 'SHIELD CAPACITOR', desc: 'Your shield recharges faster', show: (l) => `${(16 * (1 - 0.08 * l)).toFixed(1)} s recharge (Classic)` },
   { id: 'magnet', name: 'ORB MAGNET', desc: 'Collect energy from further away', show: (l) => `+${l * 12}% pickup range` },
-  { id: 'core', name: 'OVERDRIVE CORE', desc: 'OVERDRIVE lasts longer', show: (l) => `${(6 + l * 0.5).toFixed(1)} s base` },
+  { id: 'core', name: 'OVERDRIVE CORE', desc: 'Every level makes OVERDRIVE longer and wilder', show: (l) => `LV${l + 1} ${OD_TIERS[l].name}, ${(6 + l * 0.5).toFixed(1)} s`, next: (l) => OD_TIERS[l + 1]?.adds },
   { id: 'charge', name: 'PRE-CHARGE', desc: 'Start every run with more energy', show: (l) => `${Math.min(100, 50 + l * 8)}% start (Classic)` },
   { id: 'keeper', name: 'COMBO KEEPER', desc: 'Your combo waits longer before fading', show: (l) => `${(4 + l * 0.35).toFixed(2)} s window` },
 ];
@@ -114,7 +123,7 @@ export function applyUpgrades(m, up = {}) {
   const l = (k) => Math.max(0, Math.min(5, up[k] | 0));
   if (m.regen) m.regen *= 1 - 0.08 * l('shield');
   m.magnet = 1 + 0.12 * l('magnet');
-  m.odTime = OD.time + 0.5 * l('core'); m.odMax = OD.maxTime + 0.8 * l('core');
+  m.odTime = OD.time + 0.5 * l('core'); m.odTier = l('core'); m.odMax = OD.maxTime + 0.8 * l('core');
   m.startEnergy = Math.min(100, m.startEnergy + 8 * l('charge'));
   m.comboTime = COMBO_TIME + 0.35 * l('keeper');
   return m;

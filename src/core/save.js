@@ -6,7 +6,7 @@ export const DEFAULTS = () => ({
     quality: 'high', dynamic: true, bloom: 0.45, blur: 0, shake: 0.5, flash: 0.6, fov: 66, look: 3, crt: true, retro: true, fps: false, fullscreen: location.hash === '#app',
     master: 0.8, music: 0.75, sfx: 0.85, mouse: false, sens: 1, rumble: true,
   },
-  equipped: { env: 'meridian', trail: 'ion', fx: 'sparks', orb: 'orb', od: 'hyperlight' },
+  equipped: { paint: 'stock', env: 'meridian', trail: 'ion', fx: 'sparks', orb: 'orb', od: 'hyperlight' },
   mode: 'classic',
   best: {}, // mode -> { score, dist, time, combo, speed }
   daily: {}, // date -> { score, dist, runs }

@@ -1,6 +1,6 @@
 // Headless checks: every course must be survivable, deterministic and sensibly balanced.
 import assert from 'node:assert';
-import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS } from '../src/core/config.js';
+import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS, applyUpgrades, OD_TIERS } from '../src/core/config.js';
 import { Sim } from '../src/game/sim.js';
 import { Bot } from '../src/game/bot.js';
 import { RNG } from '../src/core/rng.js';
@@ -88,6 +88,26 @@ console.log('near misses: ok');
   }
   for (const side of [-1, 1]) { const s = new Sim({ ...MODES.zen }, 3); const [a, b] = s.portal.worlds; s.move(side); while (s.sector === 1) s.update(1 / 60); assert.equal(s.world, side < 0 ? a : b); }
   console.log(`portals: ok, ${(seen / 60).toFixed(1)} worlds in a 90 s run`);
+}
+// OVERDRIVE levels: every level runs clean; SHOCKWAVE clears the road ahead, HYPERNOVA ends in a nova
+{
+  assert.equal(OD_TIERS.length, 6);
+  for (let t = 2; t <= 5; t++) {
+    const s = new Sim(applyUpgrades({ ...MODES.classic }, { core: t }), 11), b = new Bot(); const go = () => { b.update(s); s.update(1 / 60); s.events.length = 0; }; while (s.time < 20) go();
+    const ahead = () => s.gen.obstacles.filter((o) => !o.dead && o.type !== 'pit' && o.s - s.dist > 0 && o.s - s.dist < 45).length;
+    while (ahead() === 0 || s.od > 0) go();
+    assert.ok(s.alive); s.energy = 100; s.events.length = 0; assert.ok(s.overdrive()); assert.equal(ahead(), 0, `LV${t + 1} shockwave left hazards standing`);
+    assert.ok(s.events.some((e) => e.type === 'blast' && e.n > 0));
+  }
+  const tally = {};
+  for (let t = 0; t <= 5; t++) for (const seed of [1, 2]) {
+    const { sim, ev } = run(applyUpgrades({ ...MODES.classic }, { core: t }), seed, 90, { useOD: true });
+    assert.ok(sim.alive && sim.od >= 0 && Number.isFinite(sim.score), `LV${t + 1} run broke`);
+    tally[t] = (tally[t] || 0) + (ev.blast || 0);
+    if (t >= 5 && ev.odend) assert.ok(ev.blast >= ev.odend, 'every HYPERNOVA ends in a nova');
+  }
+  assert.ok(!tally[0] && !tally[1] && tally[2] > 0);
+  console.log(`overdrive levels: ok, blasts per level ${JSON.stringify(tally)}`);
 }
 console.log('ALL PASSED');
 

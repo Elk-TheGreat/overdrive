@@ -24,7 +24,7 @@ export class Sim {
     this.shield = mode.shield; this.shieldT = 0; this.invuln = 0; this.slow = 0;
     this.pw = { magnet: 0, double: 0, warp: 0 }; this.bubble = false; this.warpBlend = 0;
     this.orbStreak = 0; this.orbT = 0; this.alive = true; this.over = false; this.finished = false; this.sector = 1; this.lastHit = 0;
-    this.odTime = mode.odTime || OD.time; this.odMax = mode.odMax || OD.maxTime; this.comboTime = mode.comboTime || COMBO_TIME; this.magnet = mode.magnet || 1;
+    this.odTime = mode.odTime || OD.time; this.odMax = mode.odMax || OD.maxTime; this.comboTime = mode.comboTime || COMBO_TIME; this.magnet = mode.magnet || 1; this.odTier = mode.odTier || 0;
     if (mode.length) this.portal = { s: mode.length, worlds: [world, world], finish: true }; else this.nextPortal();
     this.stats = {
       orbs: 0, prisms: 0, bosses: 0, events: 0, powers: 0, near: 0, dodges: 0, perfect: 0, smashes: 0, bestSmash: 0, overdrives: 0, hits: 0, maxCombo: 0,
@@ -57,7 +57,8 @@ export class Sim {
     if (!this.alive || this.over || this.energy < 100 || this.od > 0) return false;
     this.od = this.odTime; this.odUsed = this.odTime; this.odSmash = 0; this.energy = 0; this.ready = false; this.grace = 0;
     this.stats.overdrives++; this.comboT = this.comboTime;
-    this.emit('overdrive');
+    this.emit('overdrive', { tier: this.odTier });
+    if (this.odTier >= 2) this.blast(45); // LV3 SHOCKWAVE
     return true;
   }
 
@@ -91,7 +92,8 @@ export class Sim {
     }
     if (this.od > 0 && (this.od -= dt) <= 0) {
       this.od = 0; this.grace = OD.grace; st.bestSmash = Math.max(st.bestSmash, this.odSmash);
-      this.emit('odend', { smashed: this.odSmash });
+      this.emit('odend', { smashed: this.odSmash, tier: this.odTier });
+      if (this.odTier >= 5) { this.grace = Math.max(this.grace, 0.6); this.blast(80, true); } // LV6 HYPERNOVA: the nova
     }
     this.grace = Math.max(0, this.grace - dt); this.invuln = Math.max(0, this.invuln - dt);
     if (m.regen && this.shield < m.shield && (this.shieldT += dt) >= m.regen) {
@@ -273,7 +275,7 @@ export class Sim {
     this.orbStreak++; this.orbT = 0.9; this.stats.orbs++;
     if (o.prism) this.stats.prisms++;
     if (o.strike) this.strike(hot);
-    const pts = this.addScore((o.prism ? SCORE.prism : SCORE.orb) * (hot ? OD.orbValue : 1));
+    const pts = this.addScore((o.prism ? SCORE.prism : SCORE.orb) * (hot ? OD.orbValue * (this.odTier >= 3 ? 2 : 1) : 1));
     if (hot) this.extend(o.prism ? 0.8 : OD.orbExtend); else this.addEnergy(o.prism ? ENERGY.prism : ENERGY.orb);
     this.addCombo(o.prism ? 5 : 1, true);
     this.emit('orb', { o, pts, streak: this.orbStreak, prism: o.prism, hot });
@@ -291,15 +293,24 @@ export class Sim {
     const add = Math.min(t, this.odMax - this.odUsed, this.odTime - this.od);
     if (add > 0) { this.od += add; this.odUsed += add; }
   }
-  smash(o, x) {
-    const hot = this.od > 0;
+  blast(range, nova = false) { // smash every hazard just ahead
+    let n = 0;
+    for (const o of this.gen.obstacles) {
+      const ds = o.s - this.dist; if (ds > range) break;
+      if (o.dead || o.passed || o.type === 'pit' || ds + o.len < -1) continue;
+      this.smash(o, obstacleX(o, Math.max(0, ds)), true); n++;
+    }
+    this.emit('blast', { range, n, nova });
+  }
+  smash(o, x, blast = false) {
+    const hot = this.od > 0 || blast;
     o.dead = true; o.row.near = true;
     let pts = 0;
     if (hot) {
       this.stats.smashes++; this.odSmash++;
-      pts = this.addScore(SCORE.smash); this.extend(OD.smashExtend); this.addCombo(1, true);
+      pts = this.addScore(SCORE.smash * (this.odTier >= 4 ? 2 : 1)); if (this.od > 0) this.extend(OD.smashExtend); this.addCombo(this.odTier >= 1 ? 2 : 1, true);
     }
-    this.emit('smash', { o, x, pts, n: this.odSmash });
+    this.emit('smash', { o, x, pts, n: this.odSmash, blast });
   }
   hit(o, x) {
     const m = this.mode;

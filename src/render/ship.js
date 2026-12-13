@@ -1,6 +1,7 @@
 // The player's craft, its engine flames and its trail.
 import * as THREE from 'three';
 import { ADD, U, addMesh, faceted, damp } from './shared.js';
+import { PAINTS } from '../game/progression.js';
 
 // Lofts a faceted hull through cross-sections given as [z, halfWidth, top, mid, bottom, offsetX].
 function loft(sections, emissive = 0, cap = emissive) {
@@ -60,22 +61,43 @@ export class Ship {
     this.m = { value: new THREE.Matrix4() }; this.heat = { value: 0 }; this.vis = { value: 1 }; this.shield = { value: 0 };
     const place = 'uniform mat4 uM; vec3 ship(vec3 p){ return (uM*vec4(p,1.)).xyz; }';
     this.meshes = [];
+    this.paint = { uHull: { value: new THREE.Color() }, uS1: { value: new THREE.Color() }, uS2: { value: new THREE.Color() }, uPaint: { value: new THREE.Vector3(-1, 0, 0) }, uShow: { value: 0 } };
     const body = addMesh(scene, shipGeometry(), {
-      uniforms: { uM: this.m, uHeat: this.heat, uVis: this.vis, uShield: this.shield }, side: THREE.DoubleSide,
+      uniforms: { uM: this.m, uHeat: this.heat, uVis: this.vis, uShield: this.shield, ...this.paint }, side: THREE.DoubleSide,
       vs: place + /* glsl */ `attribute vec3 bary; attribute float glow; varying vec3 vB, vN, vW, vL; varying float vG;
         void main(){ vL = position; vB = bary; vG = glow; vN = mat3(uM)*normal; vW = ship(position); gl_Position = place(vW); }`,
-      fs: /* glsl */ `varying vec3 vB, vN, vW, vL; varying float vG; uniform float uHeat, uVis, uShield;
+      fs: /* glsl */ `varying vec3 vB, vN, vW, vL; varying float vG; uniform float uHeat, uVis, uShield, uShow; uniform vec3 uHull, uS1, uS2, uPaint;
         void main(){ if(uVis < .5) discard;
           vec3 n = normalize(vN), v = normalize(cameraPosition - vW); if(dot(n,v) < 0.) n = -n;
           float key = max(0.,dot(n,normalize(vec3(-.6,.7,.35)))), fill = max(0.,dot(n,normalize(vec3(.8,.35,.2)))), rim = pow(clamp(1.-dot(n,v),0.,1.),3.);
           vec3 spec = vec3(pow(max(0.,dot(reflect(-v,n),normalize(vec3(0.,.55,-1.)))),18.));
-          vec3 c = vec3(.007,.008,.016) + vec3(.6,.75,1.)*(.03+key*.10) + uB*fill*.026 + vec3(.75,.85,1.)*pow(key,6.)*.07 + mix(uA,vec3(1.),.2)*rim*.20 + spec*.20;
-          // painted livery: a lit spine and wing chevrons
           float live = smoothstep(.016,.006,abs(abs(vL.x) - .34 - max(0.,vL.z+.2)*.34))*step(-.5,vL.z)*step(vL.z,.72)*step(vL.y,.33)*step(0.,vN.y);
-          c += uB*live*1.3 + uA*smoothstep(.02,.004,abs(vL.x))*step(.42,vL.y)*step(.2,vL.z)*.9;
+          float spine = smoothstep(.02,.004,abs(vL.x))*step(.42,vL.y)*step(.2,vL.z);
+          float st = uPaint.x; vec3 c, s1 = uS1;
+          if(st < -.5){ // stock: a dark hull lit in the world's colours
+            c = vec3(.007,.008,.016) + vec3(.6,.75,1.)*(.03+key*(.10 + uShow*.12)) + uB*fill*.026 + vec3(.75,.85,1.)*pow(key,6.)*.07 + mix(uA,vec3(1.),.2)*rim*.20 + spec*.20;
+            c += uB*live*1.3 + uA*spine*.9; s1 = uB;
+          } else { // a paint job: real albedo under a studio key light, with gloss
+            float z01 = clamp((vL.z + 1.95)/3.2, 0., 1.), under = smoothstep(.15,-.35,n.y);
+            vec3 hull = uHull; float metal = uPaint.y;
+            if(st > .5 && st < 1.5) hull = mix(uHull, uS2, under);
+            else if(st < 2.5 && st > 1.5) hull = mix(uHull, uS2, smoothstep(.1,.9,z01));
+            else if(st < 3.5 && st > 2.5) hull = .55 + .45*cos(6.283*(vL.z*.3 + vL.x*.25 + dot(n,v)*.8 + uTime*.12 + vec3(0.,.33,.67)));
+            else if(st < 5.5 && st > 4.5) hull = mix(uHull, uS2, step(.62, fract(vL.z*2.6 + abs(vL.x)*1.7 + sin(vL.x*7. + vL.z*3.)*.16)));
+            else if(st < 6.5 && st > 5.5){ vec2 g = vec2(vL.x*7., vL.z*7.); vec2 f = abs(fract(g) - .5); float h = hash2(floor(g));
+              float ln = (h > .5 ? smoothstep(.06,.0,f.x) : smoothstep(.06,.0,f.y))*step(.35, hash2(floor(g)+3.));
+              hull = uHull + uS1*ln*(.7 + .5*sin(uTime*4. + h*20.)); }
+            else if(st > 6.5){ vec2 g = floor(vec2(vL.x + vL.z, vL.z - vL.x)*26.); hull = uHull*(.75 + .5*mod(g.x + g.y, 2.)); }
+            vec3 r = reflect(-v, n); float sky = smoothstep(-.25,.55,r.y);
+            vec3 envc = mix(uB*.25 + uFog, vec3(.95,.97,1.), sky) + uA*smoothstep(.12,.0,abs(r.y-.05))*.8; // horizon band in the world's colour
+            if(st > 3.5 && st < 4.5) hull = hull*.25 + hull*envc*1.1; // chrome and gold: mostly reflection
+            float lit = .16 + key*(.62 + uShow*.35) + fill*.2;
+            c = hull*lit*(1. - metal*.35) + hull*envc*metal*.45 + spec*(.18 + metal*.5) + mix(uA,vec3(1.),.5)*rim*.10;
+            c = mix(c, s1*1.25, live*.95); c = mix(c, s1*1.1, spine*.9);
+          }
           vec3 hot = mix(uA, vec3(1.), .35 + uOD*.5);
           c = mix(c, hot*(.95+uBeat*.5+uOD*1.4), smoothstep(.7,1.,vG));
-          if(vG > .3 && vG < .8) c = vec3(.01,.015,.04) + uB*rim*.6 + spec*.5 + uB*.05;
+          if(vG > .3 && vG < .8) c = vec3(.01,.015,.04) + s1*rim*.6 + spec*.5 + s1*.05;
           c += mix(uA,vec3(1.),.5)*rim*(uOD*.9 + uShield*.8) + vec3(1.,.1,.3)*uHeat*(.35+rim);
           gl_FragColor = vec4(uMirror < 0. ? c*.42 : c, 1.); }`,
     }, { order: 3 });
@@ -120,6 +142,11 @@ export class Ship {
           c = mix(c, vec3(1.), uOD*.35); gl_FragColor = vec4(c*a*(.30+uOD*.45), 1.); }`,
     }, { order: 5 });
     this.setTrail('ion');
+  }
+  setPaint(id) {
+    const p = PAINTS[id] || PAINTS.stock, u = this.paint;
+    u.uHull.value.set(p[2]); u.uS1.value.set(p[3]); u.uS2.value.set(p[4]);
+    u.uPaint.value.set(p[5], { 4: 0.9, 0: 0.35, 7: 0.15, 6: 0.1 }[p[5]] ?? 0.3, 0);
   }
   setTrail(id) { this.t = TRAILS[id] || TRAILS.ion; this.tStyle.value = this.t.style; this.tg.setDrawRange(0, this.t.off.length * SEG * 6); }
   reset() { this.hist.length = 0; }

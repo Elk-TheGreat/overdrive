@@ -1,7 +1,7 @@
 // Menu screens. Each screen is a template plus a few actions; main.js supplies the callbacks.
-import { MODES, MODE_ORDER, LEVELS, DIFFS, DIFF_ORDER, UPGRADES, UP_COST } from '../core/config.js';
+import { MODES, MODE_ORDER, LEVELS, DIFFS, DIFF_ORDER, UPGRADES, UP_COST, OD_TIERS } from '../core/config.js';
 const MENU_MODES = [...MODE_ORDER, 'levels'];
-import { ACHIEVEMENTS, ITEMS, unlockedBy } from '../game/progression.js';
+import { ACHIEVEMENTS, ITEMS, PAINTS, unlockedBy } from '../game/progression.js';
 import { QUALITY } from '../render/view.js';
 import { SONG_NAMES } from '../audio/music.js';
 import { WORLDS } from '../game/worlds.js';
@@ -36,7 +36,7 @@ const big = (s) => (s >= 3600 ? `${(s / 3600).toFixed(1)} h` : `${Math.floor(s /
 
 export class UI {
   constructor(root, api) {
-    this.root = root; this.api = api; this.screen = null; this.cat = 'env'; this.stab = 'records';
+    this.root = root; this.api = api; this.screen = null; this.cat = 'paint'; this.stab = 'records';
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) this.act(b.dataset.act, b.dataset.v, b); });
     root.addEventListener('mouseover', (e) => { const b = e.target.closest('.nav'); if (b && b !== this.sel) this.select(b); });
     root.addEventListener('input', (e) => { if (e.target.dataset.set) this.slider(e.target); });
@@ -104,12 +104,14 @@ export class UI {
     const { prog } = this.api, c = this.cat, eq = this.d.equipped[c];
     return `<div class="col wide"><h1>GARAGE</h1>
       <div class="tabs">${Object.entries(ITEMS).map(([k, v]) => { const n = Object.keys(v.items).some((i) => prog.isNew(k, i)); return `<button class="nav tab ${k === c ? 'on' : ''}" data-act="cat" data-v="${k}">${v.name}${n ? '<i></i>' : ''}</button>`; }).join('')}</div>
-      <div class="items ${c === 'env' ? 'many' : ''}">${Object.entries(ITEMS[c].items).map(([k, [name, desc]]) => {
+      <div class="items ${c === 'env' || c === 'paint' ? 'many' : ''} ${c === 'paint' ? 'paints' : ''}">${Object.entries(ITEMS[c].items).map(([k, [name, desc]]) => {
         const has = prog.has(c, k), a = unlockedBy(c, k);
-        return `<button class="nav item ${k === eq ? 'on first' : ''} ${has ? '' : 'locked'}" data-act="equip" data-v="${k}"><b>${name}</b><span>${has ? desc : a ? `Locked: ${a.desc.toLowerCase()}` : 'Locked: reach it through a portal'}</span><u>${k === eq ? 'EQUIPPED' : has ? 'EQUIP' : 'LOCKED'}</u></button>`; }).join('')}</div>
+        const sw = c === 'paint' ? `<i class="sw" style="--h:${PAINTS[k][2]};--s:${PAINTS[k][3]};--t:${PAINTS[k][4]}"></i>` : '';
+        return `<button class="nav item ${k === eq ? 'on first' : ''} ${has ? '' : 'locked'}" data-act="equip" data-v="${k}">${sw}<b>${name}</b><span>${has ? desc : a ? `Locked: ${a.desc.toLowerCase()}` : 'Locked: reach it through a portal'}</span><u>${k === eq ? 'EQUIPPED' : has ? 'EQUIP' : 'LOCKED'}</u></button>`; }).join('')}</div>
+      ${c === 'od' ? (() => { const l = this.d.up.core | 0; return `<p class="note">Your OVERDRIVE is <b>LV${l + 1} ${OD_TIERS[l].name}</b>. ${l < 5 ? `Next, LV${l + 2} ${OD_TIERS[l + 1].name}: ${OD_TIERS[l + 1].adds.toLowerCase()}. Level it up with OVERDRIVE CORE in Upgrades.` : 'Maximum level.'}</p>`; })() : ''}
       ${c === 'env' ? `<p class="note">Runs start here; portals take you onward. Now playing: ${SONG_NAMES[eq]} (${WORLDS[eq].genre.toLowerCase()})</p>` : ''}
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>
-      <div class="livecam"><i></i>LIVE <b id="camname">SIDE CAM</b><span>Your craft, flying with everything you have equipped</span></div>`;
+      <div class="livecam"><i></i>LIVE <b>SHOWROOM</b><span>${PAINTS[this.d.equipped.paint]?.[0] || 'STOCK'} PAINT  /  ${ITEMS.trail.items[this.d.equipped.trail][0]} TRAIL  /  OVERDRIVE LV${(this.d.up.core | 0) + 1}</span></div>`;
   }
   stats() {
     const t = this.d.totals, rec = this.stab === 'records', got = ACHIEVEMENTS.filter((a) => this.d.ach[a.id]).length;
@@ -146,7 +148,7 @@ export class UI {
     const d = this.d, f = d.flux || 0;
     return `<div class="col wide"><h1>UPGRADES</h1><div class="flux">FLUX <b>${fmt(f)}</b></div>
       <div class="items ups">${UPGRADES.map((u, k) => { const l = d.up[u.id] | 0, max = l >= 5, cost = UP_COST[l];
-        return `<button class="nav item ${k ? '' : 'first'} ${max ? 'on' : f < cost ? 'locked' : ''}" data-act="buy" data-v="${u.id}"><b>${u.name}</b><span>${max ? u.show(l) : `${u.show(l)}  >  ${u.show(l + 1)}`}</span><i>${[0, 1, 2, 3, 4].map((n) => `<s class="${n < l ? 'on' : ''}"></s>`).join('')}</i><u>${max ? 'MAX' : `${fmt(cost)} FLUX`}</u></button>`; }).join('')}</div>
+        return `<button class="nav item ${k ? '' : 'first'} ${max ? 'on' : f < cost ? 'locked' : ''}" data-act="buy" data-v="${u.id}"><b>${u.name}</b><span>${max ? u.show(l) : `${u.show(l)}  >  ${u.show(l + 1)}`}${u.next && !max ? `<em>Next: ${u.next(l)}</em>` : ''}</span><i>${[0, 1, 2, 3, 4].map((n) => `<s class="${n < l ? 'on' : ''}"></s>`).join('')}</i><u>${max ? 'MAX' : `${fmt(cost)} FLUX`}</u></button>`; }).join('')}</div>
       <p class="note">Every run earns FLUX; new level stars earn a bonus. Upgrades apply everywhere except the Daily Challenge, which stays the same for everyone.</p>
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
   }
