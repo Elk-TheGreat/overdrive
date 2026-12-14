@@ -285,11 +285,11 @@ export class Generator {
     const B = BOSSES[kind], ph = this.phrase; ph.boss = { kind, strikes: 0 };
     this.reward(2.4, this.prev.lane);
     for (let wave = 0; wave < 3; wave++) {
-      this.strikes(wave ? 2 : 1); // each wave opens with the boss firing at the lane you are in
+      this.strikes(wave && !this.mode.length ? 2 : 1); // each wave opens with the boss firing at the lane you are in
       for (let i = 0; i < 1 + wave + (wave && !this.mode.length ? 1 : 0); i++) this[B.attacks[(i + wave) % B.attacks.length]](2); // shorter on a fixed course, so it always ends before the finish
-      for (let i = 0; i < 4; i++) { this.hop(this.step(1, i ? 1 : 0), 0.7); this.orb(this.prev.end, laneX(this.prev.lane), 0.95, false, true); ph.boss.strikes++; }
+      for (let i = 0; i < 4; i++) { this.hop(this.step(1, i ? 1 : 0), 0.7); this.orb(this.prev.end, laneX(this.prev.lane), 0.95, false, true); if (!this.mode.length || this.prev.end < this.mode.length - 20) ph.boss.strikes++; } // only cores before the finish count
     }
-    ph.boss.hp = Math.ceil(ph.boss.strikes * 0.7);
+    ph.boss.hp = Math.max(1, Math.ceil(ph.boss.strikes * 0.7));
     this.end();
   }
   strikes(n) { // the beam lands in the lane you were in; the path moves one lane over

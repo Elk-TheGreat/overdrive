@@ -31,12 +31,12 @@ export class Post {
       uCRT: { value: 1 },
       tex: t(), bloom: t(), uBloom: { value: 0.9 }, uBlur: { value: 0 }, uChroma: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.55) },
       uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uVig: { value: 1 }, uHurt: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 },
-      uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 }, uWarp: { value: 0 }, uRain: { value: 0 }, uNova: { value: 0 }, uCalm: { value: 0 }, uFilter: { value: 0 },
+      uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 }, uWarp: { value: 0 }, uRain: { value: 0 }, uDmg: { value: 0 }, uWet: { value: 0 }, uNova: { value: 0 }, uCalm: { value: 0 }, uFilter: { value: 0 },
     };
     this.comp = pass(/* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tex, bloom; uniform vec2 uCenter; uniform vec4 uFlash, uShock; uniform vec3 uTint;
-      uniform float uCRT, uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade, uWarp, uRain, uNova, uCalm, uFilter;
+      uniform float uDmg, uWet, uCRT, uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade, uWarp, uRain, uNova, uCalm, uFilter;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       void main(){
         vec2 cu = vUv - .5; cu *= 1. + dot(cu*vec2(uAspect*.6, 1.), cu*vec2(uAspect*.6, 1.))*.07*uCRT; // a gently curved tube
@@ -45,6 +45,17 @@ export class Post {
         vec2 sd = (uv - uShock.xy)*vec2(uAspect,1.); float sr = length(sd), band = (sr - uShock.z)/.11;
         uv -= normalize(sd + 1e-5)*exp(-band*band)*uShock.w*.06;
         float edge = smoothstep(.34, 1.0, r);          // the racing line stays sharp
+        if(uDmg > .01){ // a damaged craft: the feed tears in thin horizontal bands now and then
+          float row = floor(vUv.y*46.), tk = floor(uTime*14.), g = step(.93 - uDmg*.05, h(vec2(row, tk)))*step(.55, h(vec2(tk, 3.)));
+          uv.x += (h(vec2(row + 9., tk)) - .5)*.035*g*uDmg;
+        }
+        float wetD = 0.;
+        if(uWet > .01){ // rain on the lens: drops that streak sideways and down with speed
+          vec2 g = vec2(uv.x*uAspect, uv.y)*vec2(9., 6.) + vec2(uTime*.4, uTime*1.6); vec2 id = floor(g), f = fract(g) - .5;
+          float k = h(id); vec2 o = vec2(h(id + 3.) - .5, h(id + 5.) - .5)*.5; vec2 d = (f - o)*vec2(1., .7);
+          float drop = smoothstep(.16, .05, length(d))*step(.62, k)*smoothstep(.2, .55, r)*uWet;
+          uv += d*drop*.08; wetD = drop*(.4 + smoothstep(.1, -.2, d.y + d.x*.3));
+        }
         { // HYPERNOVA: space twists around the edges of the screen
           float tw = uNova*edge*(.55*sin(uTime*1.7) + .25*sin(uTime*4.3 + r*6.));
           vec2 d = uv - uCenter; uv = uCenter + mat2(cos(tw), -sin(tw), sin(tw), cos(tw))*d;
@@ -83,6 +94,8 @@ export class Post {
         c = mix(c, c*vec3(.85,.8,1.25) + vec3(.03,.0,.06)*smoothstep(.3,1.,r), uWarp*.8); // TIME WARP: a cold violet stillness
         c *= 1. - smoothstep(.5, 1.25, length((vUv-.5)*vec2(uAspect*.8,1.15))*1.15)*.75*uVig;
         c += vec3(1.,.04,.35)*uHurt*smoothstep(.35,1.,length((vUv-.5)*vec2(1.3,1.5)));
+        c = c*(1. + wetD*.35) + vec3(.07,.08,.1)*wetD; // lit rim of each raindrop
+        c += vec3(1.,.03,.05)*uDmg*(.55 + .45*sin(uTime*7.))*.35*smoothstep(.45,1.1,length((vUv-.5)*vec2(1.3,1.5))); // shield down: a pulsing red edge
         c = mix(c, uFlash.rgb*2.2, uFlash.a);
         c = 1. - exp(-c*1.25);
         c = mix(c*12.92, 1.055*pow(max(c,0.), vec3(1./2.4)) - .055, step(.0031308, c));

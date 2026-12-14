@@ -86,7 +86,7 @@ export class View {
       case 'near': {
         const sx = p.x + e.side * 0.95;
         P.burst(26, { x: sx, y: e.side ? 0.9 : y + (e.o.type === 'high' ? 0.5 : -0.3), z: 0.2, h: e.side ? 1.6 : 0.2, w: e.side ? 0.1 : 1.6, speed: 5, back: 16, up: 2, life: 0.5, colors: HAZ[e.o.type], size: 0.42, gain: 2.2, shape: SHAPE.spark, scroll: 0.35, gravity: -9 });
-        f.kick = -e.side * 0.6; f.punch += 0.4; f.chroma = Math.max(f.chroma, 0.6); this.shake(0.2); this.flash(WHITE, 0.07); break;
+        f.kick = -e.side * 1.4; f.punch += 0.4; f.chroma = Math.max(f.chroma, 0.6); this.shake(0.2); this.flash(WHITE, 0.07); break;
       }
       case 'perfect': this.flash(CYAN, 0.14); f.punch += 0.5; P.burst(50, { x: p.x, y, speed: 12, life: 0.7, colors: [CYAN, WHITE, VIO], size: 0.4, shape: fxs, scroll: 0.05 }); P.emit(p.x, y, 0, 0, 0, -8, 0.6, WHITE, 1, 2.4, SHAPE.ring, 0); break;
       case 'mult': if (e.up) { f.punch += 0.3; P.emit(p.x, y, 0, 0, 0, -4, 0.45, VIO, 1.3, 1.6, SHAPE.ring, 0); } break;
@@ -132,7 +132,7 @@ export class View {
       }
       case 'best': this.flash(WHITE, 0.3); f.punch += 0.8; P.burst(110, { x: p.x, y: y + 1, z: -3, w: 8, speed: 15, up: 6, life: 1.3, colors: [WHITE, CYAN, MAG, VIO], size: 0.5, shape: SHAPE.shard, scroll: 0.05, gravity: -14 }); break;
       case 'shield': P.emit(p.x, y, 0, 0, 0, 0, 0.6, CYAN, 1.2, 1.8, SHAPE.ring, 0); break;
-      case 'land': P.burst(8, { x: p.x, y: 0.1, z: 0.2, w: 1.4, speed: 4, back: 8, life: 0.3, colors: [U.uA.value.clone()], size: 0.3, scroll: 0.3 }); this.shake(0.05); break;
+      case 'land': f.thump = Math.min(1, (e.v || 0) / 14); P.burst(8, { x: p.x, y: 0.1, z: 0.2, w: 1.4, speed: 4, back: 8, life: 0.3, colors: [U.uA.value.clone()], size: 0.3, scroll: 0.3 }); this.shake(0.05); break;
       case 'jump': P.emit(p.x, 0.15, 0.4, 0, 0, 0, 0.3, CYAN, 0.7, 1.1, SHAPE.ring, 0.3); break;
       case 'power': {
         const c = C(POWERS[e.kind].tint); this.flash(c, 0.07); f.punch += 0.6; f.chroma = Math.max(f.chroma, 0.8);
@@ -186,7 +186,7 @@ export class View {
 
     // camera: chase rig blended with the menu orbit
     for (const [k, r] of [['trauma', 1.5], ['flash', 5.5], ['hurt', 1.8], ['chroma', 3.2]]) f[k] = k === 'trauma' ? Math.max(0, f[k] - r * raw) : f[k] * Math.exp(-r * raw);
-    f.punch *= Math.exp(-4.5 * raw); f.kick *= Math.exp(-6 * raw); f.shockR += raw * 1.7; f.shock *= Math.exp(-2.6 * raw);
+    f.punch *= Math.exp(-4.5 * raw); f.kick *= Math.exp(-6 * raw); f.thump = (f.thump || 0) * Math.exp(-9 * raw); f.shockR += raw * 1.7; f.shock *= Math.exp(-2.6 * raw);
     const game = mode === 'game';
     this.camT = damp(this.camT, game ? 1 : 0, game ? 5.5 : 3, raw); this.garage = damp(this.garage, mode === 'garage' ? 1 : 0, 4, raw);
     this.x = damp(this.x, p.x, 11, raw); this.y = damp(this.y, p.y, 7, raw);
@@ -203,7 +203,7 @@ export class View {
     }
     this.ship.paint.uShow.value = g;
     pG.set(this.x * 0.78, 5.3 + this.y * 0.25 - (p.slide > 0 ? 0.35 : 0) - od * 0.35, 7.6 + pull + od * 0.5); lG.set(this.x * 0.6, 0.55 + this.y * 0.15, -14);
-    cam.position.lerpVectors(pM, pG, e); this.look.lerpVectors(lM, lG, e);
+    cam.position.lerpVectors(pM, pG, e); this.look.lerpVectors(lM, lG, e); cam.position.y -= (f.thump || 0) * 0.28 * o.shake * e; // a landing settles the camera
     const s = f.trauma * f.trauma * o.shake, t = this.time * 31, rum = (U.uSpeed.value * 0.012 + od * 0.03) * o.shake * e;
     cam.position.x += (Math.sin(t * 1.1) + Math.sin(t * 2.3)) * (0.22 * s + rum * 0.4); cam.position.y += (Math.sin(t * 1.7 + 2) + Math.sin(t * 2.9)) * (0.2 * s + rum * 0.4);
     cam.position.y = Math.max(0.4, cam.position.y);
@@ -230,6 +230,7 @@ export class View {
     u.uBlur.value = o.blur * e * (U.uSpeed.value * 0.16 + od * 0.2 + this.hyper * 0.15 + Math.max(0, f.punch) * 0.06);
     u.uChroma.value = (0.0004 + U.uSpeed.value * 0.0006 + od * 0.003 + f.chroma * 0.011) * (od > 0.2 && this.odStyle.style === 2 ? 1.8 : 1);
     u.uFlash.value.set(f.flashC.r, f.flashC.g, f.flashC.b, Math.min(0.85, f.flash * o.flash)); u.uHurt.value = f.hurt * (0.3 + 0.7 * o.flash);
+    u.uDmg.value = (this.ship.damage || 0) * o.flash * e; u.uWet.value = damp(u.uWet.value, (WEATHER[this.env.id] || W0).x * (game0 ? 1 : 0.4) * e, 1.5, raw);
     u.uShock.value.set(this.scr(0), this.scr(1), f.shockR, f.shock);
     u.uRain.value = damp(u.uRain.value, sim.od > 0 && sim.odTier >= 4 ? 1 : Math.max(this.hyper * 0.8, this.stretchK * heat * 0.7), 4, raw); this.nova = damp(this.nova || 0, sim.od > 0 && sim.odTier >= 5 ? od : 0, 3, raw); u.uNova.value = this.nova * Math.min(1, o.flash * 2 + (this.calm ? 0 : 0.3));
     u.uSat.value = damp(u.uSat.value, this.dead ? 0.25 : (this.env.air.mesh.visible ? 1.25 : 1) * (1 - sim.warpBlend * 0.35), 3, raw); u.uWarp.value = sim.warpBlend;
