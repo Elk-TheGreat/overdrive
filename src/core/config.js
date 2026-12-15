@@ -123,7 +123,7 @@ export const LEVELS = [
 export const levelHeat = (i) => Math.min(1, i / 29); // circuit four stays at full heat
 export const CIRCUITS = [[0, 12], [12, 24], [24, 30], [30, 36]];
 export const SET_PIECES = [ // [event, first level it appears in (0-based)]
-  ['rush', 0], ['boost', 1], ['surge', 2], ['corkscrew', 3], ['hyper', 6], ['stampede', 9],
+  ['rush', 0], ['boost', 1], ['surge', 2], ['corkscrew', 3], ['hyper', 6], ['bridge', 8], ['stampede', 9], ['blackout', 12], ['mirror', 16], ['flip', 20],
 ];
 export function levelMode(i, diff) {
   const e = i < 24 ? i : 23 + (Math.min(i, 30) - 23) * 0.4 + Math.max(0, i - 30) * 0.25; // the later circuits are wilder, not much faster

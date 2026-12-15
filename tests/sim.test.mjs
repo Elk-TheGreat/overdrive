@@ -131,7 +131,7 @@ console.log('ALL PASSED');
   // bosses: one turns up about a minute into Classic, every kind is beatable, and a clean pilot beats them all
   { const tally = { in: 0, down: 0, kinds: new Set() };
     for (let seed = 1; seed <= 12; seed++) { const { ev, sim } = run(MODES.classic, seed, 240); tally.in += ev.bossIn || 0; tally.down += ev.bossDown || 0; }
-    for (let seed = 1; seed <= 12; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(30000); for (const p of s.gen.phrases) if (p.boss) tally.kinds.add(p.boss.kind); }
+    for (let seed = 1; seed <= 24; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(30000); for (const p of s.gen.phrases) if (p.boss) tally.kinds.add(p.boss.kind); }
     assert.ok(tally.in >= 12, `bosses appeared ${tally.in} times in 12 four-minute runs`); assert.equal(tally.down, tally.in, 'a clean pilot should bring every boss down'); assert.equal(tally.kinds.size, BOSSES.length);
     // power-ups: every kind turns up, the same layout with or without them, and the Barrier takes a hit
     const pk = {}; let got = 0; for (let seed = 1; seed <= 12; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(8000); for (const w of s.gen.pows) pk[w.kind] = (pk[w.kind] || 0) + 1; got += run(MODES.classic, seed, 90).ev.power || 0; }
@@ -168,7 +168,7 @@ console.log('ALL PASSED');
     }
   }
   assert(levelMode(0, 'medium').events.length < levelMode(23, 'medium').events.length && levelMode(0, 'medium').eventGap > levelMode(23, 'medium').eventGap);
-  assert.deepEqual([...kinds].sort(), ['boost', 'corkscrew', 'hyper', 'rush', 'stampede', 'surge']);
+  assert.deepEqual([...kinds].sort(), ['blackout', 'boost', 'bridge', 'corkscrew', 'flip', 'hyper', 'mirror', 'rush', 'stampede', 'surge']);
   console.log(`set pieces: ${[...kinds].join(', ')} all appear; ${twists} corkscrews, all clear of hazards`);
 }
 // Every world is complete: scenery, sky, ground, song, hazard skin and topper, and a level that visits it.
@@ -215,5 +215,30 @@ console.log('ALL PASSED');
     const code = await G.shareCode(saved), back = await G.readCode(code); assert.equal(back.path, saved.path); assert.equal(back.seed, 77);
     await assert.rejects(G.readCode('nonsense')); await assert.rejects(G.readCode(code.slice(0, 40)));
     console.log(`this build: Circuit IV routes clean; ${rx} remix courses cleared (${rb} with bosses); weekly and craft checks pass; a 60 s ghost is ${saved.path.length} chars saved, a ${code.length}-char share code`); }
+}
+// 9. This build's twists: boss phases, road events, risk lanes, combos, shield repairs, course codes and the editor.
+{
+  const C = await import('../src/game/courses.js');
+  let zones = {}, risks = 0, combos = 0, reps = 0, rages = 0, clean = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const s = new Sim({ ...MODES.classic }, seed), b = new Bot(); let hits = 0;
+    while (s.alive && s.dist < 14000 && s.time < 500) { b.update(s); s.update(1 / 60);
+      for (const e of s.events) { if (e.type === 'hit' || e.type === 'death') hits++; if (e.type === 'bossRage') rages++; if (e.type === 'risk') risks++; if (e.type === 'comboClear') combos++; } s.events.length = 0;
+      for (const p of s.gen.phrases) if (p.zone && !p.counted) { p.counted = 1; zones[p.zone.kind] = (zones[p.zone.kind] || 0) + 1; } }
+    reps += s.gen.repairs.length; if (!hits) clean++;
+  }
+  assert.equal(clean, 16, 'endless runs with the new twists must stay clean');
+  for (const k of ['dark', 'mirror', 'flip', 'bridge']) assert.ok(zones[k] > 0, `${k} never generated`);
+  assert.ok(risks > 0 && combos > 0 && rages > 0 && reps > 0, 'risk lanes, combos, boss phases and repairs all appear');
+  { // the bridge clamps you to the middle three lanes; a repair appears only with the shield down
+    const s = new Sim({ ...MODES.classic }, 3); s.zone = 'bridge'; s.p.lane = 0; s.move(-1); assert.ok(s.p.lane >= 1);
+  }
+  const rows = ['BB.BB', '.LLL.', 'B...B', 'HHHHH', 'BBB.B', 'GG.GG', 'ZZZZZ', 'B.BBB'];
+  assert.ok(C.checkRows(rows).ok && !C.checkRows(['BBBBB', ...rows]).ok);
+  assert.ok(C.verify(rows, 'coast', 'hard').ok, 'an editor course drives clean');
+  for (const c of [{ kind: 'custom', world: 'coast', diff: 'hard', rows }, { kind: 'remix', rank: 3, seed: 99, diff: 'easy', worlds: ['coast', 'frost', 'candy'] }, { kind: 'endless', id: 'classic', diff: 'medium', seed: 5, world: 'reef' }])
+    assert.deepEqual(C.decodeCourse(C.encodeCourse(c)), c);
+  assert.throws(() => C.decodeCourse('ODC1-X-1-m-BBBBBooooo'));
+  console.log(`twists: 16 endless runs clean through ${JSON.stringify(zones)}; ${risks} risk lanes, ${combos} combos cleared, ${rages} bosses enraged; course codes round-trip`);
 }
 console.log('ALL PASSED (with levels)');

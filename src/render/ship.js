@@ -1,6 +1,7 @@
 // The player's craft, its engine flames and its trail.
 import * as THREE from 'three';
 import { ADD, U, addMesh, faceted, damp } from './shared.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PAINTS } from '../game/progression.js';
 
 // Lofts a faceted hull through cross-sections given as [z, halfWidth, top, mid, bottom, offsetX].
@@ -66,7 +67,19 @@ const CRAFT_GEO = {
     return build(p);
   },
 };
-export const craftGeometry = (id) => (CRAFT_GEO[id] || CRAFT_GEO.vector)();
+// Body kits: parts bolted onto any craft, so its outline changes, not just its colour.
+const KIT_GEO = {
+  fins: () => { const p = []; for (const s of [-1, 1]) p.push(fin(s, 0.22, 0.35, 1.05, 0.95, 0.12, 0.45), blade([[s * 0.24, 1.28, 0.95], [s * 0.3, 1.28, 0.98], [s * 0.3, 0.6, 1.2], [s * 0.24, 0.6, 1.16]], 0.02, 1)); return p; },
+  wing: () => { const p = [blade([[-1.0, 0.92, 0.82], [1.0, 0.92, 0.82], [0.95, 0.92, 1.2], [-0.95, 0.92, 1.2]], 0.035), blade([[-1.0, 0.95, 1.12], [1.0, 0.95, 1.12], [1.0, 0.95, 1.2], [-1.0, 0.95, 1.2]], 0.02, 1)];
+    for (const s of [-1, 1]) p.push(loft([[0.95, 0.04, 0.92, 0.6, 0.4, s * 0.42], [1.1, 0.04, 0.92, 0.6, 0.4, s * 0.42]], 0)); return p; },
+  boosters: () => { const p = []; for (const s of [-1, 1]) p.push(pod(s, -0.35, 1.3, 0.17, 0.98), blade([[s * 0.55, 0.3, 0.1], [s * 0.85, 0.3, 0.1], [s * 0.85, 0.3, 0.6], [s * 0.55, 0.3, 0.6]], 0.03)); return p; },
+  canards: () => { const p = []; for (const s of [-1, 1]) p.push(blade([[s * 0.12, 0.33, -1.55], [s * 0.78, 0.3, -1.2], [s * 0.8, 0.3, -1.02], [s * 0.16, 0.33, -1.05]], 0.022), blade([[s * 0.72, 0.31, -1.22], [s * 0.82, 0.31, -1.2], [s * 0.84, 0.31, -1.02], [s * 0.74, 0.31, -1.04]], 0.03, 1)); return p; },
+  blades: () => { const p = []; for (const s of [-1, 1]) p.push(blade([[s * 1.12, -0.15, -0.2], [s * 1.12, 0.75, 0.55], [s * 1.12, 0.75, 0.85], [s * 1.12, -0.15, 0.8]].map(([x, y, z]) => [x, y, z]), 0.02), blade([[s * 1.13, 0.75, 0.5], [s * 1.13, 0.8, 0.55], [s * 1.13, 0.8, 0.9], [s * 1.13, 0.75, 0.88]], 0.03, 1)); return p; },
+};
+export const craftGeometry = (id, kit = 'stock') => {
+  const g = (CRAFT_GEO[id] || CRAFT_GEO.vector)(); if (!KIT_GEO[kit]) return g;
+  const k = build(KIT_GEO[kit]()), out = mergeGeometries([g, k].map((x) => (x.index ? x.toNonIndexed() : x))); return out || g;
+};
 
 function shipGeometry() {
   const parts = [
@@ -227,7 +240,8 @@ export class Ship {
     u.uHull.value.set(p[2]); u.uS1.value.set(p[3]); u.uS2.value.set(p[4]);
     u.uPaint.value.set(p[5], { 4: 0.9, 0: 0.35, 7: 0.15, 6: 0.1 }[p[5]] ?? 0.3, 0);
   }
-  setCraft(id) { if (this.craft === id) return; this.craft = id; const g = craftGeometry(id), o = this.body.geometry; this.body.geometry = g; this.body.userData.mirror.geometry = g; this.aura.geometry = g; o.dispose(); }
+  setKit(id) { if (this.kit === id) return; this.kit = id; const c = this.craft; this.craft = null; this.setCraft(c || 'vector'); }
+  setCraft(id) { if (this.craft === id) return; this.craft = id; const g = craftGeometry(id, this.kit), o = this.body.geometry; this.body.geometry = g; this.body.userData.mirror.geometry = g; this.aura.geometry = g; o.dispose(); }
   setTrail(id) { this.t = TRAILS[id] || TRAILS.ion; this.tStyle.value = this.t.style; this.tg.setDrawRange(0, this.t.off.length * SEG * 6); }
   reset() { this.hist.length = 0; }
 

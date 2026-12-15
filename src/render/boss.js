@@ -78,26 +78,30 @@ const MODELS = [
 ];
 
 const VS = /* glsl */ `
-  attribute vec3 bary; uniform vec4 uBoss, uPart; uniform vec3 uOff, uRot; uniform vec2 uSway; varying vec3 vB, vN; varying float vLook;
+  attribute vec3 bary; uniform float uRage, uSpin; uniform vec4 uBoss, uPart; uniform vec3 uOff, uRot; uniform vec2 uSway; varying vec3 vB, vN; varying float vLook;
   mat3 rx(float a){ float c=cos(a),s=sin(a); return mat3(1,0,0, 0,c,s, 0,-s,c); }
   mat3 ry(float a){ float c=cos(a),s=sin(a); return mat3(c,0,-s, 0,1,0, s,0,c); }
   mat3 rz(float a){ float c=cos(a),s=sin(a); return mat3(c,s,0, -s,c,0, 0,0,1); }
   void main(){
     vB = bary; vLook = uPart.w;
-    float t = uTime*uPart.y; mat3 sp = uPart.x > 2.5 ? rx(t) : uPart.x > 1.5 ? ry(t) : uPart.x > .5 ? rz(t) : mat3(1.);
+    float t = uSpin*uPart.y; mat3 sp = uPart.x > 2.5 ? rx(t) : uPart.x > 1.5 ? ry(t) : uPart.x > .5 ? rz(t) : mat3(1.);
     mat3 r = rz(uRot.z)*ry(uRot.y)*rx(uRot.x);
-    vec3 off = uOff; if(uSway.y > 0.){ off.x += sin(uTime*1.7 + uSway.x)*uSway.y*2.2; off.y += cos(uTime*1.3 + uSway.x)*uSway.y*1.2; }
+    vec3 off = uOff; if(uSway.y > 0.){ off.x += sin(uSpin*1.7 + uSway.x)*uSway.y*2.2; off.y += cos(uSpin*1.3 + uSway.x)*uSway.y*1.2; }
+    off *= 1. + uRage*.08; off += uRage*.25*vec3(sin(uTime*37. + uOff.x), cos(uTime*41. + uOff.y), 0.); // enraged: it swells and shudders
     vec3 q = r*(sp*position) + off; vN = r*(sp*normal);
     float roll = uBoss.w; q.xy = mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*q.xy;
     gl_Position = place(uBoss.xyz + q*2.1);
   }`;
 const FS = /* glsl */ `
-  uniform vec3 uTint, uGlow; uniform float uHit, uHP; varying vec3 vB, vN; varying float vLook;
+  uniform vec3 uTint, uGlow; uniform float uHit, uHP, uRage; varying vec3 vB, vN; varying float vLook;
   void main(){
     vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.6+.03, vB); float e = 1.-min(l.x,min(l.y,l.z)), n = .5+.5*normalize(vN).y;
     vec3 c = vec3(.035,.03,.05)*(.6+n) + uTint*e*(.9 + uBeat*.4);
     if(vLook > .5) c = uTint*(1.1 + .5*sin(uTime*6.)) + uGlow*e;
     if(vLook > 1.5) c = mix(uGlow, uTint, .35)*(1.6 + .8*sin(uTime*9.)) * (.4 + .6*uHP);
+    // phase two: the hull glows red-hot along its seams and every light burns red
+    vec3 hot = vec3(1.,.16,.05), pulse = hot*(1.2 + .8*sin(uTime*11.));
+    c = mix(c, c*.5 + pulse*(e*1.6 + (vLook > .5 ? 1.1 : .12)), uRage);
     c += vec3(1.)*uHit*1.6;
     gl_FragColor = vec4(fog(c, 520.), 1.);
   }`;
@@ -105,7 +109,7 @@ const FS = /* glsl */ `
 export class Bosses {
   constructor(scene) {
     this.group = new THREE.Group(); scene.add(this.group);
-    this.u = { uBoss: { value: new THREE.Vector4(0, 40, -400, 0) }, uHit: { value: 0 }, uHP: { value: 1 }, uTint: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() } };
+    this.u = { uBoss: { value: new THREE.Vector4(0, 40, -400, 0) }, uHit: { value: 0 }, uHP: { value: 1 }, uRage: { value: 0 }, uSpin: { value: 0 }, uTint: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() } };
     this.models = MODELS.map((m) => {
       const g = new THREE.Group(); g.visible = false; this.group.add(g);
       for (const p of m.parts) {
@@ -132,9 +136,10 @@ export class Bosses {
     if (b && this.state === 'in' && b.down) this.state = 'down';
     if (!b && this.state === 'in') this.state = 'out';
     const tx = Math.sin(this.t * 0.7) * 4 + Math.sin(this.t * 1.9) * 1, ty = 11 + Math.sin(this.t * 1.3) * 0.7;
-    if (this.state === 'in') { this.pos.x = damp(this.pos.x, tx, 2, dt); this.pos.y = damp(this.pos.y, ty, 1.6, dt); this.pos.z = damp(this.pos.z, -68, 1.3, dt); }
+    if (this.state === 'in') { const tr = tx * (1 + (this.rage || 0) * 0.8); this.pos.x = damp(this.pos.x, tr, 2 + (this.rage || 0) * 2, dt); this.pos.y = damp(this.pos.y, ty, 1.6, dt); this.pos.z = damp(this.pos.z, -68, 1.3, dt); }
     else if (this.state === 'out') { this.pos.y += dt * 18; this.pos.z -= dt * 160; if (this.pos.z < -600) this.off(); }
     else if (this.state === 'down') { this.pos.y -= dt * (6 + this.t); this.pos.z += dt * 30; this.u.uBoss.value.w += dt * 1.5; if (this.pos.y < -14) this.off(); }
+    const rg = b && b.rage && this.state === 'in' ? 1 : 0; this.rage = damp(this.rage || 0, rg, 2.5, dt); this.u.uSpin.value += dt * (1 + this.rage * 1.6); this.u.uRage.value = this.rage;
     this.hit = Math.max(0, this.hit - dt * 5); this.beam = Math.max(0, this.beam - dt * 4);
     const u = this.u; u.uBoss.value.x = this.pos.x; u.uBoss.value.y = this.pos.y; u.uBoss.value.z = this.pos.z;
     if (this.state === 'in') u.uBoss.value.w = Math.sin(this.t * 0.9) * 0.12;

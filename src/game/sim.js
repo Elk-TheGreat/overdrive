@@ -37,8 +37,10 @@ export class Sim {
   get multTotal() { return this.mult * (this.od > 0 ? 2 : 1) * (this.surge || this.stretch ? 2 : 1) * (this.pw.double > 0 ? 2 : 1); }
 
   // ---- input -------------------------------------------------------------
+  get lo() { return this.zone === 'bridge' ? 1 : 0; } // on the narrow bridge only the middle three lanes exist
+  get hi() { return this.zone === 'bridge' ? LANES - 2 : LANES - 1; }
   move(dir) {
-    const p = this.p, l = clamp(p.lane + dir, 0, LANES - 1);
+    const p = this.p, l = clamp(p.lane + dir, this.lo, this.hi);
     p.mouse = null; this.lastDir = dir;
     if (l === p.lane) return;
     p.lane = l; this.emit('lane', { dir });
@@ -82,7 +84,7 @@ export class Sim {
     this.hyperK += ((this.hyper ? 1 : 0) - this.hyperK) * (1 - Math.exp(-dt * 6));
     this.speed = baseSpeed(m, this.dist) * (1 + (HYPER - 1) * this.hyperK) * (1 + (OD.speed - 1) * this.odBlend + this.boost) * (1 - this.slow) * (1 - 0.3 * this.warpBlend);
     const ds = this.speed * dt;
-    this.dist += ds;
+    this.dist += ds; const wd = (this.stats.wd ||= {}); wd[this.world] = (wd[this.world] || 0) + ds; // metres raced in each world
     st.maxSpeed = Math.max(st.maxSpeed, toKmh(this.speed));
     st.cleanDist = Math.max(st.cleanDist, this.dist - this.lastHit);
     this.score += ds * SCORE.metre * this.multTotal;
@@ -104,7 +106,8 @@ export class Sim {
     if (this.combo > 0 && this.od <= 0 && (this.comboT -= dt) <= 0) this.fadeCombo();
 
     // lateral motion
-    const mouse = p.mouse !== null, tx = mouse ? p.mouse : laneX(p.lane), ox = p.x;
+    if (p.lane < this.lo || p.lane > this.hi) p.lane = clamp(p.lane, this.lo, this.hi);
+    const mouse = p.mouse !== null, tx = mouse ? clamp(p.mouse, laneX(this.lo), laneX(this.hi)) : laneX(p.lane), ox = p.x;
     p.x += (tx - p.x) * (1 - Math.exp(-dt * (mouse ? PLAYER.mouseSharpness : PLAYER.laneSharpness) * (m.laneK || 1)));
     if (mouse) p.lane = laneAt(p.x);
     if (this.dist >= this.portal.s) { if (!this.portal.finish) this.enterPortal(); else { this.over = this.finished = true; this.portal.s = 1e12; this.emit('finish'); return; } }
@@ -205,17 +208,20 @@ export class Sim {
       if (!r.near) this.stats.nearStreak = 0;
       this.addCombo(1, false); this.addEnergy(ENERGY.dodge); this.emit('dodge');
     }
-    this.surge = false; this.hyper = false;
+    this.surge = false; this.hyper = false; this.zone = null;
     const L = this.mode.length; if (L && !this.stretch && this.dist >= L * 0.86) { this.stretch = true; this.emit('stretch'); } // the last stretch of a level pays double
     for (const ph of this.gen.phrases) { // announce events ahead of time; a surge doubles the score inside it
       if (ph.s - this.speed * (ph.boss ? 2.6 : 1.9) > this.dist) break;
+      if (ph.risk && !ph.told) { ph.told = true; this.emit('risk', { lane: ph.risk.lane }); }
       if (!ph.event) continue;
       if (!ph.told) { ph.told = true; if (ph.boss) { this.boss = { ...ph.boss, max: ph.boss.hp, name: BOSSES[ph.boss.kind].name, down: false, ph }; this.emit('bossIn', { boss: this.boss }); } else this.emit('event', { name: ph.event }); }
+      if (ph.zone && this.dist >= ph.zone.a - 2 && this.dist < ph.zone.b) this.zone = ph.zone.kind;
       if (this.dist >= ph.s && this.dist < ph.end) {
         if (ph.event === 'surge' || ph.event === 'hyper' || ph.event === 'stampede') this.surge = true;
         if (ph.event === 'hyper' && this.dist < ph.fastEnd) this.hyper = true;
       }
     }
+    { const b = this.boss; if (b && !b.down && !b.rage && (b.hp <= b.max / 2 || (b.rageAt && this.dist >= b.rageAt - this.speed * 2))) { b.rage = true; this.emit('bossRage', { boss: b }); } }
     for (const ph of this.gen.phrases) {
       if (ph.end > this.dist) break;
       if (ph.done) continue;
@@ -226,15 +232,17 @@ export class Sim {
       }
       if (ph.event) {
         const ok = ph.event === 'rush' || ph.event === 'corkscrew' ? ph.got >= ph.orbs * 0.85 : ph.event === 'boost' ? ph.padGot >= ph.pads - 1 : !ph.hit;
-        if (ok) this.stats.events = (this.stats.events || 0) + 1;
+        if (ok) { this.stats.events = (this.stats.events || 0) + 1; (this.stats.cleared ||= {})[ph.event] = (this.stats.cleared[ph.event] || 0) + 1; }
         this.emit('eventEnd', { name: ph.event, ok, pts: ok ? this.addScore(SCORE.event) : 0, got: ph.event === 'boost' ? ph.padGot : ph.got, of: ph.event === 'boost' ? ph.pads : ph.orbs });
         if (ok) { this.addEnergy(ENERGY.perfect); this.addCombo(5, true); }
         continue;
       }
+      if (ph.combo && !ph.hit) { this.stats.combos = (this.stats.combos || 0) + 1; this.emit('comboClear', { name: ph.combo, pts: this.addScore(SCORE.event) }); this.addCombo(5, true); }
       if (!ph.hit && ph.orbs >= 6 && ph.got >= ph.orbs * 0.85) {
         this.stats.perfect++;
         const pts = this.addScore(SCORE.perfect);
         this.addEnergy(ENERGY.perfect); this.addCombo(5, true); this.emit('perfect', { pts });
+        if (this.mult >= COMBO_TIERS.length) { this.stats.clutch = (this.stats.clutch || 0) + 1; this.emit('clutch', { pts: this.addScore(SCORE.perfect * 3) }); } // at full combo a perfect is a clutch moment
       }
     }
   }
@@ -257,6 +265,13 @@ export class Sim {
       if (ds > 3) break;
       if (w.got || ds < -2) continue;
       if (Math.abs(ds) < 1.5 && Math.abs(w.x - p.x) < 1.5 && Math.abs(w.y - cy) < 1.8) this.power(w);
+    }
+    for (const r of this.gen.repairs) { // shield repairs show themselves only if your shield is down as they come into view
+      const ds = r.s - this.dist;
+      if (ds > 110) break;
+      if (r.live === null) r.live = this.mode.shield > 0 && this.shield < this.mode.shield;
+      if (!r.live || r.got || ds < -2) continue;
+      if (Math.abs(ds) < 1.5 && Math.abs(r.x - p.x) < 1.6 && Math.abs(r.y - cy) < 1.9) { r.got = true; this.shield = Math.min(this.mode.shield, this.shield + 1); this.shieldT = 0; this.stats.repairs = (this.stats.repairs || 0) + 1; this.emit('repair', { x: r.x }); }
     }
     for (const b of this.gen.pads) { // boost pads: drive over one for a kick of speed
       const ds = b.s - this.dist;
@@ -284,7 +299,8 @@ export class Sim {
     this.orbStreak++; this.orbT = 0.9; this.stats.orbs++;
     if (o.prism) this.stats.prisms++;
     if (o.strike) this.strike(hot);
-    const pts = this.addScore((o.prism ? SCORE.prism : SCORE.orb) * (hot ? OD.orbValue * (this.odTier >= 3 ? 2 : 1) : 1));
+    if (o.triple) this.stats.triples = (this.stats.triples || 0) + 1;
+    const pts = this.addScore((o.prism ? SCORE.prism : SCORE.orb) * (o.triple ? 3 : 1) * (hot ? OD.orbValue * (this.odTier >= 3 ? 2 : 1) : 1));
     if (hot) this.extend(o.prism ? 0.8 : OD.orbExtend); else this.addEnergy((o.prism ? ENERGY.prism : ENERGY.orb) * (this.mode.orbE || 1));
     this.addCombo(o.prism ? 5 : 1, true);
     this.emit('orb', { o, pts, streak: this.orbStreak, prism: o.prism, hot });

@@ -2,7 +2,7 @@
 import { dailyKey, weekKey, medalsFor, MEDAL_FLUX, LEVELS, DIFF_ORDER, STAR_ORBS, bestKey, CRAFTS } from '../core/config.js';
 import { WORLDS } from './worlds.js';
 
-const A = (id, name, desc, goal, value, reward = null) => ({ id, name, desc, goal, value, reward });
+const A = (id, name, desc, goal, value, reward = null, secret = false) => ({ id, name, desc, goal, value, reward, secret }); // secret ones stay hidden until earned
 // value(run, save) returns current progress. `run` is { ...stats, score, dist, time, mode, env, finished, prevDaily }.
 export const ACHIEVEMENTS = [
   A('ignition', 'IGNITION', 'Activate OVERDRIVE', 1, (r) => r.overdrives, ['trail', 'helix']),
@@ -42,6 +42,16 @@ export const ACHIEVEMENTS = [
   A('rival', 'RIVAL', 'Beat a ghost to the finish line', 1, (r) => (r.ghostBeat ? 1 : 0), ['craft', 'phantom']),
   A('remixer', 'REMIXER', 'Clear 5 Remix levels in a row', 5, (r, s) => Math.max(s.remix?.best || 0, r.remixStreak || 0), ['craft', 'comet']),
   A('ironweek', 'IRON WEEK', 'Earn gold in a Weekly Gauntlet', 1, (r, s) => (s.weeklyGold || (r.mode === 'weekly' && r.medals >= 3) ? 1 : 0), ['paint', 'aurora']),
+  A('combo', 'COMBO BREAKER', 'Clear a named hazard combo without a hit', 1, (r) => r.combos || 0, ['kit', 'fins']),
+  A('clutch', 'CLUTCH PLAYER', 'Land a clutch moment: a perfect at full combo', 1, (r) => r.clutch || 0, ['kit', 'wing']),
+  A('roller', 'HIGH ROLLER', 'Collect 25 triple orbs in one run', 25, (r) => r.triples || 0, ['kit', 'boosters']),
+  A('tightrope', 'TIGHTROPE', 'Cross a narrow bridge without a hit', 1, (r) => r.cleared?.bridge || 0, ['kit', 'canards']),
+  A('medic', 'FIELD REPAIR', 'Pick up a shield repair', 1, (r) => r.repairs || 0),
+  A('lightsout', 'LIGHTS OUT', 'Clear a blackout without a hit', 1, (r) => r.cleared?.blackout || 0, null, true),
+  A('ducking', 'NO DUCKING', 'Finish a level without sliding once', 1, (r) => (r.mode === 'level' && r.finished && !r.slides ? 1 : 0), ['kit', 'blades'], true),
+  A('pacifist', 'PACIFIST', 'Finish a level without using OVERDRIVE', 1, (r) => (r.mode === 'level' && r.finished && !r.overdrives ? 1 : 0), null, true),
+  A('owl', 'NIGHT OWL', 'Race through a whole night on an endless run (10,000 m)', 10000, (r) => (r.mode === 'level' || r.mode === 'remix' ? 0 : r.dist), null, true),
+  A('upside', 'UPSIDE DOWN', 'Clear a gravity flip and a mirror world in one run', 2, (r) => Math.min(1, r.cleared?.flip || 0) + Math.min(1, r.cleared?.mirror || 0), null, true),
 ];
 
 // Paint jobs: [name, description, hull, stripe, second colour, finish]. Finishes: 0 gloss, 1 two-tone, 2 fade, 3 holo, 4 chrome, 5 tiger, 6 circuit, 7 carbon
@@ -68,6 +78,7 @@ export const PAINTS = {
 export const ITEMS = {
   paint: { name: 'PAINT', items: Object.fromEntries(Object.entries(PAINTS).map(([k, v]) => [k, [v[0], v[1]]])) },
   craft: { name: 'CRAFT', items: Object.fromEntries(Object.entries(CRAFTS).map(([k, v]) => [k, [v.name, v.desc]])) },
+  kit: { name: 'BODY KIT', items: { stock: ['STOCK', 'The craft as it was built'], fins: ['TALL FINS', 'Twin tail fins, raked back'], wing: ['SPOILER', 'A rear wing on twin struts'], boosters: ['BOOSTERS', 'Two outboard engines, burning'], canards: ['CANARDS', 'Glowing foreplanes at the nose'], blades: ['BLADES', 'Wingtip fins edged in light'] } },
   env: { name: 'WORLD', items: Object.fromEntries(Object.values(WORLDS).map((w) => [w.id, [w.name, w.desc]])) },
   trail: { name: 'TRAIL', items: { ion: ['ION', 'Twin engine wash'], helix: ['HELIX', 'Two strands, one path'], ribbon: ['RIBBON', 'A wide sheet of light'], pulse: ['PULSE', 'Chevrons off each wingtip'], spectrum: ['SPECTRUM', 'Four-line light staff'], comet: ['COMET', 'Burning triple plume'], prismatic: ['PRISMATIC', 'Every colour at once'] } },
   fx: { name: 'IMPACT FX', items: { sparks: ['SPARKS', 'Hot streaks'], shards: ['SHARDS', 'Broken glass'], rings: ['RINGS', 'Sonic ripples'], pixels: ['PIXELS', 'Voxel scatter'] } },

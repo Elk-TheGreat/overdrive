@@ -67,6 +67,8 @@ export class Input {
       if (hit('B')) this.onKey('Escape', {});
     }
   }
+  // A pattern: [strength, ms, pause after] steps, so each hazard has a feel of its own on a controller.
+  pattern(steps) { if (!this.rumbleOn || !this.pad) return; let t = 0; for (const [s, ms, gap = 40] of steps) { setTimeout(() => this.rumble(s, ms), t); t += ms + gap; } }
   rumble(s, ms) { if (this.rumbleOn) this.pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, s), weakMagnitude: Math.min(1, s * 1.4) })?.catch?.(() => {}); }
   update(dt) { if (this.sim && this.dir && (this.rep -= dt) <= 0) { this.rep = REPEAT; this.sim.move(this.dir); } }
 }

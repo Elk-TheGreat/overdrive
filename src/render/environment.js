@@ -33,8 +33,8 @@ function makeSky(scene) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
     uniforms: { ...U, uSky: style }, side: THREE.BackSide, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position = p.xyww; }',
-    fragmentShader: `${COMMON} varying vec3 vD; uniform float uSky; ${SKY}
-      void main(){ vec3 d = normalize(vD), c = sky(d, uSky, uA, uB, uC, uFog);
+    fragmentShader: `${COMMON} varying vec3 vD; uniform float uSky, uFlip, uDark, uGloom; uniform vec3 uGrade; ${SKY}
+      void main(){ vec3 d = normalize(vD); d.y = mix(d.y, -d.y, uFlip); d = normalize(d + vec3(0., 1e-3, 0.)); vec3 c = sky(d, uSky, uA, uB, uC, uFog)*(1. - uDark*.93)*(1. - uGloom*.68)*uGrade;
         c += (uA*.5+vec3(.3))*exp(-abs(d.y)*22.)*uOD*.4*smoothstep(0.,.3,-d.z); gl_FragColor = vec4(c, 1.); }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = -100; scene.add(mesh);
@@ -49,7 +49,7 @@ function makeFloor(scene) {
     uniforms: u, transparent: true,
     vs: /* glsl */ `varying vec3 vW; void main(){ float s = .5 - position.z; s = s*s; vec3 w = vec3(position.x*420., 0., 24. - s*480.); w.x *= mix(.4,1.,s); vW = w; gl_Position = place(w); }`,
     fs: /* glsl */ `
-      varying vec3 vW; uniform float uStyle, uPlayer, uGloss, uPB;
+      varying vec3 vW; uniform float uStyle, uPlayer, uGloss, uPB; uniform vec2 uBridge;
       float line(float d, float w){ float a = fwidth(d); return smoothstep(w + a, w - a*.2, abs(d))*min(1., w/max(a,1e-4)*1.4); }
       void main(){
         float x = vW.x, s = uDist - vW.z, ax = abs(x);
@@ -104,10 +104,20 @@ function makeFloor(scene) {
         c += mix(uA,vec3(1.),.5)*vein*on*uOD*.9;
         // personal-best line
         if(uPB > 0.){ float b = s - uPB; c += vec3(1.,.95,1.)*(smoothstep(.9,.7,abs(b)) + exp(-abs(b)*.35)*.35)*smoothstep(6.,5.6,ax)*step(.35,fract(x*1.2+.2)+step(.8,-abs(b)+1.6))*1.6; }
+        // the narrow bridge: past the middle three lanes the road falls away into a glowing drop
+        float dz = -vW.z, br = smoothstep(uBridge.x - 4., uBridge.x, dz)*smoothstep(uBridge.y + 4., uBridge.y, dz), ex = ax - 3.4;
+        if(br > 0.){
+          vec3 ab = uFog*.06 + uA*exp(-max(ex, 0.)*.7)*.08 + uB*pow(noise(vec2(x*.04, s*.015 - uTime*.08)), 3.)*.12*smoothstep(0., 8., ex);
+          ab += uA*line(abs(fract(s/7.) - .5)*7. - 3.5, .1)*step(0., ex)*step(ex, 1.1)*.5;   // the girders under the span
+          c = mix(c, ab, br*step(0., ex));
+          c += br*(mix(uA, vec3(1.), .35)*line(ex, .06)*1.2 + uA*exp(-abs(ex)*2.6)*.3*(1. + uBeat*.3)); // its rails
+        }
         float f = exp(-vDepth*vDepth/55225.);
         float alpha = mix(1., mix(.93,.98,smoothstep(20.,120.,vDepth)), uGloss);
-        if(uStyle > 3.5 && ax > 5.7) alpha = 1.;
-        gl_FragColor = vec4(mix(uFog, c, f), mix(1., alpha, f));
+        if(uStyle > 3.5 && ax > 5.7) alpha = 1.; if(br*step(0., ex) > .5) alpha = 1.;
+        float dk = (1. - uDark*.9)*(1. - uGloom*.5); c *= mix(dk, 1., br)*uGrade; // in a blackout only the rails still glow
+        c += uDark*(mix(uA,vec3(1.),.35)*line(ax - 5.75, .06)*.8);
+        gl_FragColor = vec4(mix(uFog*dk*uGrade, c, f), mix(1., alpha, f));
       }`,
   }, { reflect: false, order: 0 });
   return { mesh: m, u };

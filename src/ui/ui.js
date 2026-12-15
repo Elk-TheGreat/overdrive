@@ -7,6 +7,7 @@ import { QUALITY } from '../render/view.js';
 import { SONG_NAMES, SONGS } from '../audio/music.js';
 import { WORLDS, WORLD_IDS } from '../game/worlds.js';
 import { fmt } from './hud.js';
+import { checkRows, CELL_NAMES, MAX_ROWS, MIN_ROWS } from '../game/courses.js';
 
 const GLYPH = {
   O: 'M19 7H53V60L41 73H7V20Z', V: 'M5 0L30 71L55 0', E: 'M56 7H7V73H56M9 40H46', R: 'M7 80V7H42L53 18V35L44 45H9M33 45L54 80',
@@ -27,7 +28,7 @@ const SETTINGS = [
   ['GRAPHICS', [
     ['quality', 'Quality', 'pick', Object.keys(QUALITY).map((k) => [k, QUALITY[k].name])],
     ['dynamic', 'Adaptive resolution', 'bool'], ['bloom', 'Bloom', 0, 1], ['blur', 'Motion blur', 0, 1], ['fov', 'Field of view', 55, 95], ['fullscreen', 'Fullscreen', 'bool'], ['fps', 'Show frame rate', 'bool']]],
-  ['ACCESSIBILITY', [['cb', 'Colour-blind hazard symbols', 'bool'], ['calm', 'Reduced flashing', 'bool'], ['shake', 'Camera shake', 0, 1], ['flash', 'Screen flashes', 0, 1]]],
+  ['ACCESSIBILITY', [['cb', 'Colour-blind hazard symbols', 'bool'], ['calm', 'Reduced flashing', 'bool'], ['shake', 'Camera shake', 0, 1], ['flash', 'Screen flashes', 0, 1], ['speed', 'Game speed', 0.7, 1]]],
   ['RETRO', [['crt', 'CRT scanlines', 'bool'], ['retro', 'Chiptune sound effects', 'bool']]],
   ['AUDIO', [['master', 'Master', 0, 1], ['music', 'Music', 0, 1], ['sfx', 'Effects', 0, 1]]],
   ['REPLAYS', [['ghosts', 'Race against your ghosts', 'bool'], ['clips', 'Keep the last 15 seconds for clips (C)', 'bool']]],
@@ -79,6 +80,8 @@ export class UI {
     else if (a === 'deny' || (a === 'buy' && !api.buy(v))) { el.classList.remove('deny'); void el.offsetWidth; el.classList.add('deny'); }
     else if (a === 'buy') { /* bought: buy() refreshed the screen */ }
     else if (a === 'stab') { this.stab = v; this.refresh(); }
+    else if (a === 'practiceToggle') { this.practice = !this.practice; this.pick = null; this.refresh(); }
+    else if (a === 'practicePick') { this.pick = +v; this.refresh(); }
     else if (a === 'toggle') { this.d.settings[v] = !this.d.settings[v]; api.settings(v); this.refresh(); }
     else if (a === 'pick') { const [k, o] = v.split(':'); this.d.settings[k] = o; api.settings(k); this.refresh(); }
     else if (a === 'wipe') { if (el.dataset.arm) { api.save.reset(); api.equip(); this.refresh(); } else { el.dataset.arm = 1; el.textContent = 'PRESS AGAIN TO ERASE EVERYTHING'; } }
@@ -99,7 +102,7 @@ export class UI {
       <div class="modes">${MENU_MODES.map((k) => `<button class="nav mode ${k === m ? 'on' : ''}" data-act="mode" data-v="${k}">${short[k]}</button>`).join('')}</div>
       <div class="diffs ${hasD ? '' : 'off'}">${hasD ? DIFF_ORDER.map((k) => `<button class="nav dif ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}" style="--c:${DCOL[k]}">${DIFFS[k].name}</button>`).join('') + `<span>${lv ? DIFFS[dk].tag : `${dnote[dk]}.`}</span>` : `<span>${m === 'daily' || m === 'weekly' ? `The ${m === 'daily' ? 'Daily' : 'Weekly'} is the same for everyone: no difficulty, upgrades or craft perks` : 'Zen has no difficulty: nothing can stop you'}</span>`}</div>
       <div class="mtag">${tag}<br><span>${lv ? `${prog.levelsDone()} of ${LEVELS.length} finished, ${prog.starCount()} of ${LEVELS.length * 9} stars <button class="nav alllv" data-act="levelsOpen">ALL LEVELS</button>` : best.score ? `${m === 'daily' ? 'Best today' : m === 'weekly' ? `${best.medals ? `${MEDAL_NAMES[best.medals - 1]} medal. ` : ''}Best this week` : 'Your best'} <b>${fmt(best.score)}</b> at ${fmt(best.dist)} m` : 'No score yet. Set the first one.'}</span></div>
-      <nav class="links"><button class="nav" data-act="garage">GARAGE${n ? `<i>${n} NEW</i>` : ''}</button><button class="nav" data-act="upgrades">UPGRADES<i class="fx">${fmt(this.d.flux || 0)} FLUX</i></button><button class="nav" data-act="stats">STATISTICS</button><button class="nav" data-act="ghosts">GHOSTS</button><button class="nav" data-act="jukebox">JUKEBOX</button><button class="nav" data-act="settingsOpen">SETTINGS</button><button class="nav" data-act="quit">QUIT</button></nav></div>
+      <nav class="links"><button class="nav" data-act="garage">GARAGE${n ? `<i>${n} NEW</i>` : ''}</button><button class="nav" data-act="upgrades">UPGRADES<i class="fx">${fmt(this.d.flux || 0)} FLUX</i></button><button class="nav" data-act="stats">STATISTICS</button><button class="nav" data-act="ghosts">GHOSTS</button><button class="nav" data-act="editor">EDITOR</button><button class="nav" data-act="jukebox">JUKEBOX</button><button class="nav" data-act="settingsOpen">SETTINGS</button><button class="nav" data-act="quit">QUIT</button></nav></div>
       <div class="keys"><span><kbd>A</kbd><kbd>D</kbd> move</span><span><kbd>SPACE</kbd> jump</span><span><kbd>SHIFT</kbd> or <kbd>S</kbd> slide</span><span><kbd>E</kbd> OVERDRIVE</span><span>Controllers work too</span></div>
       ${next ? `<div class="target"><div class="lab">NEXT TARGET</div><b>${next.a.name}</b><span>${next.a.desc}${this.reward(next.a)}</span></div>` : ''}`;
   }
@@ -122,9 +125,51 @@ export class UI {
     const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     const body = rec ? `<table><thead><tr><th>MODE</th><th>SCORE</th><th>DISTANCE</th><th>COMBO</th><th>TOP SPEED</th></tr></thead><tbody>${MODE_ORDER.flatMap((m) => (HAS_DIFF.includes(m) ? DIFF_ORDER.map((k) => [m, k]) : [[m, null]])).map(([m, k]) => { const b = this.d.best[bestKey(m, k)]; return `<tr><th>${MODES[m].name}${k ? ` <small style="color:${DCOL[k]}">${DIFFS[k].name}</small>` : ''}</th>${b ? `<td>${fmt(b.score)}</td><td>${fmt(b.dist)} m</td><td>${fmt(b.combo)}</td><td>${fmt(b.speed)} km/h</td>` : '<td colspan="4" class="dim">Not raced yet</td>'}</tr>`; }).join('')}</tbody></table>
       <dl>${row('Runs', fmt(t.runs))}${row('Time raced', big(t.time))}${row('Distance', `${(t.dist / 1000).toFixed(1)} km`)}${row('Energy collected', fmt(t.orbs))}${row('Prisms', fmt(t.prisms))}${row('Near misses', fmt(t.near))}${row('Perfect sequences', fmt(t.perfect))}${row('OVERDRIVES', fmt(t.overdrives))}${row('Hazards smashed', fmt(t.smashes))}${row('Best smash chain', fmt(t.bestSmash))}${row('Highest combo', fmt(t.maxCombo))}${row('Daily courses', fmt(Object.keys(this.d.daily).length))}</dl>`
-      : `<div class="ach">${ACHIEVEMENTS.map((a) => `<div class="${this.d.ach[a.id] ? 'got' : ''}"><b>${a.name}</b><span>${a.desc}${this.reward(a)}</span></div>`).join('')}</div>`;
-    return `<div class="col xwide"><h1>STATISTICS</h1><div class="tabs"><button class="nav tab ${rec ? 'on first' : ''}" data-act="stab" data-v="records">RECORDS</button><button class="nav tab ${rec ? '' : 'on first'}" data-act="stab" data-v="ach">ACHIEVEMENTS ${got}/${ACHIEVEMENTS.length}</button></div>
+      : this.stab === 'graphs' ? this.graphs()
+      : `<div class="ach">${ACHIEVEMENTS.map((a) => { const got = this.d.ach[a.id], hide = a.secret && !got; return `<div class="${got ? 'got' : ''} ${hide ? 'secret' : ''}"><b>${hide ? '? ? ?' : a.name}</b><span>${hide ? 'Secret achievement. Keep playing to find it' : a.desc + this.reward(a)}</span></div>`; }).join('')}</div>`;
+    return `<div class="col xwide"><h1>STATISTICS</h1><div class="tabs"><button class="nav tab ${rec ? 'on first' : ''}" data-act="stab" data-v="records">RECORDS</button><button class="nav tab ${this.stab === 'ach' ? 'on first' : ''}" data-act="stab" data-v="ach">ACHIEVEMENTS ${got}/${ACHIEVEMENTS.length}</button><button class="nav tab ${this.stab === 'graphs' ? 'on first' : ''}" data-act="stab" data-v="graphs">GRAPHS</button></div>
       <div class="scroll">${body}</div><button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
+  }
+  editor() {
+    const e = this.api.ed(), c = checkRows(e.rows), bad = new Set(c.bad), TAG = { '.': '', B: 'BLOCK', L: 'JUMP', H: 'SLIDE', G: 'PIT', Z: 'LASER' };
+    const rows = e.rows.map((r, i) => `<div class="erow ${bad.has(i) ? 'bad' : ''}"><em>${i + 1}</em>${[...r].map((ch, l) => `<button class="nav ecell k${ch === '.' ? 'o' : ch} ${i === e.rows.length - 1 && l === 2 ? '' : ''}" data-act="edCell" data-v="${i}:${l}" title="${CELL_NAMES[ch]}">${TAG[ch]}</button>`).join('')}</div>`).reverse().join('');
+    return `<div class="col xwide"><h1>COURSE EDITOR</h1><p class="note">Click a cell to cycle it: empty, block, barrier, gate, pit, laser. The road runs up the screen from row 1. Every row needs a way through; the autopilot drives it before you can share it.</p>
+      <div class="edwrap"><div class="scroll egrid">${rows}<div class="estart">START</div></div>
+      <div class="eside"><div class="lab">WORLD</div><button class="nav first" data-act="edWorld">${WORLDS[e.world]?.name || e.world}<i>CHANGE</i></button>
+        <div class="lab">DIFFICULTY</div><button class="nav" data-act="edDiff">${DIFFS[e.diff]?.name || e.diff}<i>CHANGE</i></button>
+        <div class="lab">LENGTH: ${e.rows.length} ROWS</div><div class="row"><button class="nav" data-act="edRows" data-v="-4" ${e.rows.length <= MIN_ROWS ? 'disabled' : ''}>FEWER</button><button class="nav" data-act="edRows" data-v="4" ${e.rows.length >= MAX_ROWS ? 'disabled' : ''}>MORE</button></div>
+        <div class="row"><button class="nav" data-act="edClear">CLEAR</button><button class="nav" data-act="edTest">TEST DRIVE</button></div>
+        <button class="nav ${c.ok ? '' : 'off'}" data-act="edShare">CHECK AND SHARE</button>
+        <p class="estat ${c.ok ? 'ok' : 'no'}">${c.ok ? `Every row has a way through (${c.filled} rows of hazards).` : c.filled < 3 ? 'Place hazards in at least three rows.' : `Row ${c.bad.map((b) => b + 1).join(', ')}: no way through.`}</p>
+        ${e.msg ? `<p class="emsg">${e.msg}</p>` : ''}${e.code ? `<textarea class="gcode" readonly spellcheck="false">${e.code}</textarea>` : ''}
+      </div></div>
+      <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
+  }
+  // Three small charts from the run history: best score over time, the hazards that hit you most, where you race.
+  graphs() {
+    const d = this.d, H = d.history || [], esc = (t) => String(t).replace(/[<>&]/g, '');
+    const C = '#19e3ff', W = 560, P = 74;
+    let line = '<p class="gnone">Finish a few runs to see your scores here.</p>';
+    if (H.length >= 2) {
+      let best = 0; const pts = H.map((h, i) => { best = Math.max(best, h[2]); return { i, s: h[2], b: best, day: h[0], mode: h[1] }; }), max = Math.max(1, best), h = 180;
+      const x = (i) => P + (i / (pts.length - 1)) * (W - P - 12), y = (v) => 12 + (1 - v / max) * (h - 30);
+      const grid = [0, 0.5, 1].map((k) => `<line x1="${P}" x2="${W - 12}" y1="${y(max * k)}" y2="${y(max * k)}" class="gg"/><text x="${P - 6}" y="${y(max * k) + 4}" class="gt" text-anchor="end">${fmt(Math.round(max * k))}</text>`).join('');
+      const dots = pts.map((p) => `<circle cx="${x(p.i)}" cy="${y(p.s)}" r="4" fill="${C}" opacity=".35"><title>Run ${p.i + 1} (${esc(p.day)}, ${esc(MODES[p.mode]?.name || p.mode)}): ${fmt(p.s)}</title></circle>`).join('');
+      const path = pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(p.b).toFixed(1)}`).join('');
+      line = `<svg viewBox="0 0 ${W} ${h}" class="gsvg" role="img" aria-label="Best score over your last ${pts.length} runs">${grid}<path d="${path}" fill="none" stroke="${C}" stroke-width="2"/>${dots}<text x="${x(pts.length - 1)}" y="${y(best) - 8}" class="gt gv" text-anchor="end">BEST ${fmt(best)}</text></svg><p class="gkey"><i class="gl"></i>best so far <i class="gd"></i>each run (hover for details)</p>`;
+    }
+    const bars = (rows, unit, empty) => {
+      if (!rows.length) return `<p class="gnone">${empty}</p>`;
+      const top = Math.max(...rows.map((r) => r[1])), bw = W - 170;
+      return `<svg viewBox="0 0 ${W} ${rows.length * 30 + 4}" class="gsvg" role="img">${rows.map(([n, v], i) => `<g><title>${esc(n)}: ${fmt(v)} ${unit}</title><text x="150" y="${i * 30 + 19}" class="gt" text-anchor="end">${esc(n)}</text><rect x="158" y="${i * 30 + 6}" width="${Math.max(4, (v / top) * bw)}" height="18" rx="4" fill="${C}"/><text x="${162 + Math.max(4, (v / top) * bw)}" y="${i * 30 + 19}" class="gt">${fmt(v)}</text></g>`).join('')}</svg>`;
+    };
+    const HZ = { block: 'Blocks', low: 'Barriers', high: 'Gates', mover: 'Movers', popup: 'Pop-ups', wall: 'Walls', pit: 'Pits', crusher: 'Crushers', drop: 'Drops', roller: 'Rollers', pendulum: 'Wrecking balls', laser: 'Lasers', strike: 'Boss beams', crush: 'Crushers' };
+    const kill = Object.entries(d.killers || {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [HZ[k] || k, v]);
+    const wd = Object.entries(d.worldDist || {}).filter(([w]) => WORLDS[w]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w, m]) => [WORLDS[w].name, Math.round(m / 100) / 10]);
+    return `<div class="graphs"><h3>BEST SCORE OVER TIME</h3>${line}
+      <h3>HAZARDS THAT HIT YOU MOST</h3>${bars(kill, 'hits', 'Nothing has hit you yet.')}
+      <h3>FAVOURITE WORLDS</h3>${bars(wd, 'km', 'Race a little to see where you spend your time.')}
+      <table class="sr"><caption>Graph data</caption><tr><th>Runs recorded</th><td>${H.length}</td></tr>${kill.map(([n, v]) => `<tr><th>${esc(n)}</th><td>${v} hits</td></tr>`).join('')}${wd.map(([n, v]) => `<tr><th>${esc(n)}</th><td>${v} km</td></tr>`).join('')}</table></div>`;
   }
   settings() {
     const s = this.d.settings;
@@ -142,10 +187,11 @@ export class UI {
     const { prog } = this.api, dk = this.d.levelDiff || 'medium', L = LEVELS.map((l, i) => ({ ...l, i, open: prog.levelOpen(i), r: this.d.levels[i]?.[dk] }));
     const focus = prog.nextLevel(dk);
     return `<div class="col xwide"><h1>LEVELS</h1>
-      <div class="tabs">${DIFF_ORDER.map((k) => `<button class="nav tab ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}">${DIFFS[k].name}</button>`).join('')}<span class="startot">${prog.starCount()} / ${LEVELS.length * 9} <s>&#9733;</s></span></div>
-      <p class="note">${DIFFS[dk].tag} Stars: finish, collect 70% of the energy, take no hits.</p>
+      <div class="tabs">${DIFF_ORDER.map((k) => `<button class="nav tab ${k === dk ? 'on' : ''}" data-act="diff" data-v="${k}">${DIFFS[k].name}</button>`).join('')}<button class="nav tab ptab ${this.practice ? 'on' : ''}" data-act="practiceToggle">PRACTICE</button><span class="startot">${prog.starCount()} / ${LEVELS.length * 9} <s>&#9733;</s></span></div>
+      <p class="note">${this.practice ? 'Practice: pick a level, then where to start. No score and no stars; a crash puts you back at your checkpoint.' : `${DIFFS[dk].tag} Stars: finish, collect 70% of the energy, take no hits.`}</p>
+      ${this.practice && this.pick != null ? `<div class="row pick"><b>LEVEL ${this.pick + 1} ${LEVELS[this.pick].name}: START FROM</b>${[0, 0.25, 0.5, 0.75].map((f, k) => `<button class="nav ${k ? '' : 'first'}" data-act="practice" data-v="${this.pick}:${f}">${f ? `${f * 100}%` : 'START'}</button>`).join('')}</div>` : ''}
       <div class="scroll lvscroll">${CIRCUITS.map(([c0, c1], ci) => `<h2 class="circ">CIRCUIT ${['I', 'II', 'III', 'IV'][ci]}${ci === 3 ? '  <span>WORLD GATES: EACH LEVEL CROSSES SEVERAL WORLDS</span>' : ''}</h2><div class="levels">${L.slice(c0, c1).map((l) => { const w = WORLDS[l.world], st = l.r?.stars || [0, 0, 0];
-        return `<button class="nav lvl ${l.open ? '' : 'locked'} ${l.i === focus ? 'first' : ''}" data-act="${l.open ? 'playLevel' : 'deny'}" data-v="${l.i}" style="--c:${w.tint}"><em>${l.i + 1}</em><b>${l.name}</b><span>${l.open ? (l.route ? l.route.map((r) => WORLDS[r].name).join(' > ') : `${w.name}  /  ${w.genre}`) : 'Finish the previous level'}</span><i>${st.map((s) => `<s class="${s ? 'on' : ''}">&#9733;</s>`).join('')}</i><u>${l.r?.score ? fmt(l.r.score) : `${fmt(l.len)} m`}</u></button>`; }).join('')}</div>`).join('')}
+        return `<button class="nav lvl ${l.open ? '' : 'locked'} ${l.i === focus ? 'first' : ''}" data-act="${l.open ? (this.practice ? 'practicePick' : 'playLevel') : 'deny'}" data-v="${l.i}" style="--c:${w.tint}"><em>${l.i + 1}</em><b>${l.name}</b><span>${l.open ? (l.route ? l.route.map((r) => WORLDS[r].name).join(' > ') : `${w.name}  /  ${w.genre}`) : 'Finish the previous level'}</span><i>${st.map((s) => `<s class="${s ? 'on' : ''}">&#9733;</s>`).join('')}</i><u>${l.r?.score ? fmt(l.r.score) : `${fmt(l.len)} m`}</u></button>`; }).join('')}</div>`).join('')}
         <h2 class="circ">REMIX  <span>A NEW COURSE EVERY PLAY. CLEAR IT TO RANK UP; ONE CRASH ENDS THE STREAK</span></h2>${(() => { const open = this.api.remixOpen(), r = this.d.remix || {};
           return `<div class="levels"><button class="nav lvl remixc ${open ? '' : 'locked'}" data-act="${open ? 'remix' : 'deny'}" style="--c:#ff5fd2"><em>?</em><b>${open ? `PLAY RANK ${(r.rank || 0) + 1}` : 'REMIX'}</b><span>${open ? `Three random worlds, random hazards${r.best ? `. Best streak ${r.best}` : ''}` : `Finish level ${LEVELS.length ? 12 : ''} to unlock`}</span><i></i><u>${open ? `${fmt(Math.min(5200, 3000 + (r.rank || 0) * 200))} m` : ''}</u></button></div>`; })()}</div>
       <button class="nav back" data-act="back">BACK<kbd>ESC</kbd></button></div>`;
@@ -174,11 +220,12 @@ export class UI {
       ${level || remix ? '' : `<div class="route">${run.route.slice(-6).map((w) => `<span style="--c:${WORLDS[w].tint}">${WORLDS[w].name}</span>`).join('')}</div>`}
       ${unlocked.length ? `<div class="earned"><div class="lab">REWARDS EARNED</div>${unlocked.map((a, i) => `<div style="--i:${i}"><b>${a.name}</b><span>${a.desc}${this.reward(a)}</span></div>`).join('')}</div>` : ''}
       ${next && !level ? `<div class="nexts"><span>Next: <b>${next.a.name}</b> ${next.a.desc}</span><i><u style="width:${Math.round(next.pct * 100)}%"></u></i></div>` : ''}
-      ${buttons}${this.api.hasGhost() ? `<div class="row ghostrow"><button class="nav" data-act="rematch">RACE THIS RUN<kbd>G</kbd></button><button class="nav" data-act="shareGhost">SHARE GHOST CODE</button>${this.api.clipsOn() ? '<button class="nav" data-act="saveClip">SAVE CLIP<kbd>C</kbd></button>' : ''}</div><div class="codeout"></div>` : this.api.clipsOn() ? '<div class="row ghostrow"><button class="nav" data-act="saveClip">SAVE CLIP<kbd>C</kbd></button></div>' : ''}</div>`;
+      ${buttons}${(() => { const g = this.api.hasGhost(), c = this.api.courseable(), k = this.api.clipsOn(); if (!g && !c && !k) return '';
+        return `<div class="row ghostrow">${g ? '<button class="nav" data-act="rematch">RACE THIS RUN<kbd>G</kbd></button><button class="nav" data-act="shareGhost">SHARE GHOST CODE</button>' : ''}${c ? '<button class="nav" data-act="shareCourse">SHARE COURSE CODE</button>' : ''}${k ? '<button class="nav" data-act="saveClip">SAVE CLIP<kbd>C</kbd></button>' : ''}</div><div class="codeout"></div>`; })()}</div>`;
   }
-  showCode(code, copied) {
+  showCode(code, copied, course) {
     const o = this.root.querySelector('.codeout'); if (!o) return;
-    o.innerHTML = code ? `<p>${copied ? 'Copied. Paste it to a friend: in GHOSTS on the main menu they race your exact run.' : 'Select the code and copy it. A friend pastes it in GHOSTS on the main menu.'} ${fmt(code.length)} characters.</p><textarea class="gcode" readonly spellcheck="false">${code}</textarea>` : '<p>This browser could not make a code.</p>';
+    o.innerHTML = code ? `<p>${copied ? `Copied. Paste it to a friend: in GHOSTS on the main menu they ${course ? 'play this exact course' : 'race your exact run'}.` : 'Select the code and copy it. A friend pastes it in GHOSTS on the main menu.'} ${fmt(code.length)} characters.</p><textarea class="gcode" readonly spellcheck="false">${code}</textarea>` : '<p>This browser could not make a code.</p>';
     const t = o.querySelector('textarea'); if (t && !copied) { t.focus(); t.select(); }
   }
   ghosts() {

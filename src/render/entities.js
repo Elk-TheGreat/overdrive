@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ADD, addMesh, Instances, faceted } from './shared.js';
 import { obstacleX, obstacleY, POWERS, POWER_IDS } from '../game/generator.js';
+import { laneX } from '../core/config.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // One silhouette per power-up, so it reads before its colour does.
@@ -12,6 +13,7 @@ const POW_SHAPES = {
   warp: () => mergeGeometries([new THREE.ConeGeometry(0.42, 0.5, 6).translate(0, 0.25, 0).rotateX(Math.PI), new THREE.ConeGeometry(0.42, 0.5, 6).translate(0, 0.25, 0)].map((g) => g.toNonIndexed())).translate(0, 0, 0),
   barrier: () => new THREE.DodecahedronGeometry(0.5),
   charge: () => new THREE.OctahedronGeometry(0.4).scale(0.6, 1.5, 0.6),
+  repair: () => mergeGeometries([new THREE.BoxGeometry(0.75, 0.24, 0.24), new THREE.BoxGeometry(0.24, 0.75, 0.24)].map((g) => g.toNonIndexed())), // a plus: shield repair
 };
 
 // Each world dresses its solid hazards in its own material: [pattern, body, trim]. Edges, telegraph slits and
@@ -75,6 +77,17 @@ const FOOTS = {
   swamp: () => [T(disc(0.72).scale(1, 1, 0.8), 2, 0, 0.01), ...around(3, (i, a) => T(flat(0.08, 0.06), 2, Math.cos(a) * 0.45, 0.02, Math.sin(a) * 0.4))],
 };
 const footGeo = (id) => { const g = mergeGeometries((FOOTS[id] || FOOTS.meridian)()); g.computeVertexNormals(); return g; };
+// The finish gate: two pillars and a beam in the world's own materials, a chequered banner, and the world's
+// topper on each pillar. Tones as for the toppers, plus 5 for the chequer.
+const finishGeo = (id) => {
+  const top = (TOPPERS[id] || TOPPERS.meridian)(), parts = [];
+  for (const s of [-1, 1]) {
+    parts.push(T(box3(1, 7.6, 1), 0, s * 6.7, 3.8), ...[1.2, 3.4, 5.6].map((y) => T(box3(1.14, 0.2, 1.14), 2, s * 6.7, y)));
+    for (const g of top) parts.push(g.clone().scale(1.7, 1.7, 1.7).translate(s * 6.7, 8.5, 0));
+  }
+  parts.push(T(box3(14.6, 1.1, 1.2), 0, 0, 8.0), T(box3(13.4, 0.14, 1.26), 2, 0, 7.4), T(box3(12.4, 1.7, 0.12), 5, 0, 6.1));
+  const g = mergeGeometries(parts); g.computeVertexNormals(); return g;
+};
 const topperGeo = (id) => { const g = mergeGeometries((TOPPERS[id] || TOPPERS.meridian)()); g.computeVertexNormals(); return g; };
 const HAZ = /* glsl */ `
   const vec3 HOT = vec3(1.,.05,.30), JUMPC = vec3(.02,.80,1.), SLIDEC = vec3(.50,.16,1.);
@@ -239,6 +252,10 @@ export class Entities {
         void main(){ vP = position.xz*iSize.xz; vS = iSize.xz*.5; vK = vec2(iSize.w, iPos.w); gl_Position = place(vec3(iPos.x,.03,iPos.z) + position*vec3(iSize.x,1.,iSize.z)); }`,
       fs: HAZ + /* glsl */ `varying vec2 vP, vS; varying vec2 vK;
         void main(){ vec3 c = vK.x < .5 ? HOT : (vK.x < 1.5 ? JUMPC : (vK.x < 2.5 ? SLIDEC : HOT)); float a;
+          if(vK.x > 7.5){ // a risk lane: gold rails and x3 chevrons running forward
+            vec2 q = vP/vS; float e = 1. - abs(q.x), ch = step(.55, fract(vP.y*.35 - abs(vP.x)*.4 + uTime*2.));
+            a = (smoothstep(.14,0.,e)*1.5 + ch*.3*smoothstep(.1,.3,e) + .08)*vK.y*step(abs(q.y),1.);
+            gl_FragColor = vec4(vec3(1.,.75,.2)*a*exp(-vDepth*vDepth/62500.), 1.); return; }
           if(vK.x > 6.5){ // a boss has locked onto this lane: it flashes red
             vec2 q = vP/vS; float e = 1. - abs(q.x), blink = .45 + .55*step(.5, fract(uTime*7.)), sweep = step(.6, fract(vP.y*.08 + uTime*2.5));
             a = (smoothstep(0.,.25,e)*.55 + smoothstep(.12,0.,e)*1.4 + sweep*.25)*blink*vK.y*step(abs(q.y),1.);
@@ -275,10 +292,10 @@ export class Entities {
           vec3 tint = vL.y > 1.5 ? vec3(1.,.72,.15) : mix(vec3(.1,.75,1.), vec3(1.,.2,.8), vL.y); gl_FragColor = vec4(tint*a*smoothstep(1.,.8,r)*exp(-vDepth*vDepth/62500.)*(1.+uOD*.5), 1.); }`,
     }, { order: 5 });
     // Power-ups: a faceted emblem in the power's colour, inside a spinning cage of light
-    this.pow = POWER_IDS.map((k) => {
+    this.pow = [...POWER_IDS, 'repair'].map((k) => {
       const g0 = POW_SHAPES[k](), inst = new Instances(faceted(g0.index ? g0.toNonIndexed() : g0), { iPos: 4 }, 8);
       addMesh(scene, inst.geo, {
-        uniforms: { uPc: { value: new THREE.Color(POWERS[k].tint) } },
+        uniforms: { uPc: { value: new THREE.Color(k === 'repair' ? '#5dff8a' : POWERS[k].tint) } },
         vs: /* glsl */ `attribute vec4 iPos; attribute vec3 bary; varying vec3 vB, vN;
           void main(){ vB = bary; float t = uTime*2.2 + iPos.w, c = cos(t), s = sin(t); mat2 m = mat2(c,s,-s,c);
             vec3 q = position*1.25; q.xz = m*q.xz; vN = normal; vN.xz = m*vN.xz; gl_Position = place(iPos.xyz + q); }`,
@@ -300,7 +317,7 @@ export class Entities {
           float a = (exp(-r*r*4.)*.35 + ring*1.3)*smoothstep(1., .85, r)*(.85 + .15*sin(uTime*10.));
           gl_FragColor = vec4(vC.rgb*a*exp(-vDepth*vDepth/62500.), 1.); }`,
     }, { order: 5 });
-    this.powC = POWER_IDS.map((k) => new THREE.Color(POWERS[k].tint));
+    this.powC = POWER_IDS.map((k) => new THREE.Color(POWERS[k].tint)); this.repC = new THREE.Color('#5dff8a');
     // Themed toppers
     this.top = new Instances(topperGeo('meridian'), { iPos: 4, iSize: 4 }, 120);
     this.foot = new Instances(footGeo('meridian'), { iPos: 4, iSize: 4 }, 120);
@@ -322,10 +339,22 @@ export class Entities {
           vec3 c = base*l*.95 + (vT > 1.5 && vT < 2.5 ? uTrim*(1.3 + uBeat*.6) : vec3(0.)) + HOT*.12*smoothstep(.15,.0,vY)*nr;
           gl_FragColor = vec4(mix(uFog, fog(charged(c), 420.), arrive()), 1.); }`,
     });
+    this.gateU = { uGateZ: { value: 0 } };
+    this.gate = addMesh(scene, finishGeo('meridian'), { uniforms: { ...this.skinU, ...this.gateU },
+      vs: /* glsl */ `uniform float uGateZ; attribute float tone; varying vec3 vN, vQ; varying float vT; void main(){ vN = normal; vT = tone; vQ = position; gl_Position = place(position + vec3(0., 0., uGateZ)); }`,
+      fs: HAZ + /* glsl */ `varying vec3 vN, vQ; varying float vT;
+        void main(){ vec3 n = normalize(vN); float l = .45 + .55*max(0., dot(n, normalize(vec3(.3,.9,.5))));
+          vec3 base = vT < .5 ? uBody : vT < 1.5 ? uTrim : vT < 2.5 ? uTrim : vT < 3.5 ? vec3(.95) : vT < 4.5 ? vec3(.03,.03,.04) : vec3(1.);
+          vec3 c = base*l*.95 + (vT > 1.5 && vT < 2.5 ? uTrim*(1.4 + uBeat*.8) : vec3(0.));
+          if(vT > 4.5){ float k = mod(floor(vQ.x*1.6) + floor((vQ.y - 5.25)*1.6), 2.); c = mix(vec3(.04), vec3(1.15), k) + uTrim*.25*(.5 + .5*sin(uTime*6. + vQ.x)); }
+          gl_FragColor = vec4(mix(uFog, fog(c, 420.), arrive()), 1.); }`,
+    }, { reflect: false, order: 2 });
+    this.gate.visible = false;
     this.y = { y0: 0, y1: 0, k: 1 };
   }
   setSkin(id) {
     const k = SKINS[id] || SKINS.meridian, u = this.skinU; this.skinId = id; u.uSkin.value = k[0]; u.uBody.value.set(k[1]); u.uTrim.value.set(k[2]);
+    if (this.gate) { this.gate.geometry.dispose(); this.gate.geometry = finishGeo(id); }
     if (!this.top) return; // swap the topper and footing shapes in place
     for (const [inst, g] of [[this.top, topperGeo(id)], [this.foot, footGeo(id)]]) { const geo = inst.geo; for (const a of ['position', 'normal', 'tone']) geo.setAttribute(a, g.attributes[a]); geo.index = null; geo.setDrawRange(0, g.attributes.position.count); }
   }
@@ -340,7 +369,8 @@ export class Entities {
     const inLens = (x, y0, z, hw, len) => lens && Math.abs(x - lens.x) < hw + 2.2 && Math.abs(z - len / 2 - lens.z) < len / 2 + 2.6 && y0 < lens.y + 1.4;
     const { solid, field, mover, mark, core, halo, ball } = this, y = this.y;
     const top = this.top;
-    const foot = this.foot;
+    const foot = this.foot, L = sim.mode.length, gd = L ? L - sim.dist : 1e9;
+    this.gate.visible = gd < 340 && gd > -25 && !lens; this.gateU.uGateZ.value = -gd;
     for (const i of [solid, field, mover, mark, core, halo, ball, top, foot, this.cage, ...this.pow]) i.reset();
     const put = (inst, x, yy, z, w, a, b, c, kind) => { const i = inst.next(); if (i >= 0) { inst.set('iPos', i, x, yy, z, w); inst.set('iSize', i, a, b, c, kind); } };
     for (const o of sim.gen.obstacles) {
@@ -388,8 +418,9 @@ export class Entities {
       const ds = o.s - sim.dist; if (ds > 300) break; if (inLens(o.px, o.py - 0.4, -ds, 0.4, 0.4)) continue;
       const i = core.next(); if (i < 0) break; halo.next();
       const s = (o.prism ? 1.9 : 1) * Math.min(1, (300 - ds) / 40), bob = o.prism ? Math.sin(time * 3 + o.id) * 0.12 : 0;
-      core.set('iPos', i, o.px, o.py + bob, -ds, o.id * 0.35); core.set('iLook', i, s * (o.strike ? 1.7 : 1), o.strike ? 2 : o.prism ? 1 : 0, 0, 0);
-      halo.set('iPos', i, o.px, o.py + bob, -ds, 0); halo.set('iLook', i, s * (o.strike ? 1.7 : 1), o.strike ? 2 : o.prism ? 1 : 0, 0, 0);
+      const big = o.strike ? 1.7 : o.triple ? 1.3 : 1, look = o.strike || o.triple ? 2 : o.prism ? 1 : 0; // triple orbs in a risk lane burn gold
+      core.set('iPos', i, o.px, o.py + bob, -ds, o.id * 0.35); core.set('iLook', i, s * big, look, 0, 0);
+      halo.set('iPos', i, o.px, o.py + bob, -ds, 0); halo.set('iLook', i, s * big, look, 0, 0);
     }
     for (const w of sim.gen.pows) {
       if (w.got) continue;
@@ -398,6 +429,18 @@ export class Entities {
       if (i >= 0) inst.set('iPos', i, w.x, w.y + bob, -ds, w.id);
       if (j >= 0) { this.cage.set('iPos', j, w.x, w.y + bob, -ds, 3.4); this.cage.set('iCol', j, c.r, c.g, c.b, 0); }
     }
-    for (const i of [solid, field, mover, mark, core, halo, ball, top, this.cage, ...this.pow]) i.commit();
+    for (const r of sim.gen.repairs) { // a shield repair, only while your shield is down
+      if (!r.live || r.got) continue;
+      const ds = r.s - sim.dist; if (ds > 110) break; if (ds < -3) continue;
+      const inst = this.pow[this.pow.length - 1], i = inst.next(), j = this.cage.next(), bob = Math.sin(time * 4 + r.id) * 0.18, c = this.repC, k = Math.min(1, (110 - ds) / 20);
+      if (i >= 0) inst.set('iPos', i, r.x, r.y + bob - (1 - k) * 3, -ds, r.id);
+      if (j >= 0) { this.cage.set('iPos', j, r.x, r.y + bob - (1 - k) * 3, -ds, 3.6 * k); this.cage.set('iCol', j, c.r, c.g, c.b, 0); }
+      put(mark, r.x, 0, -ds, 1, 2.4, 1, 3, 0);
+    }
+    for (const ph of sim.gen.phrases) { // a risk lane glows gold from end to end
+      const q = ph.risk; if (!q) continue; if (q.a - sim.dist > 330) break; if (q.b < sim.dist - 4) continue;
+      const a = Math.max(q.a, sim.dist - 3), len = q.b - a; if (len > 1) put(mark, laneX(q.lane), 0, -((a + q.b) / 2 - sim.dist), 1, 2.1, 1, len, 8);
+    }
+    for (const i of [solid, field, mover, mark, core, halo, ball, top, this.foot, this.cage, ...this.pow]) i.commit();
   }
 }

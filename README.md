@@ -73,7 +73,15 @@ About every 45 seconds the road splits into two portals. Steer left or right to 
 
 **Bosses.** Roughly every two portals a boss takes over the sky: **The Warden**, **The Juggernaut**, **The Hydra**, **The Manta**, **The Colossus**, **The Serpent**, **The Tempest** (a storm cloud hung with lightning rods), **The Behemoth** (a plated rhino giant), **The Mainframe** (a marble bust in a floating monitor) or **The Bog King** (a vast gator head). Each wave opens with a **lane strike**: the boss locks onto the lane you're in, that lane flashes red for about a second, then a beam slams down into it, so move over. Then it throws its favourite hazards at you, and between waves it drops gold cores on the racing line. Each core you collect fires a strike (two during OVERDRIVE); land 70% of them to bring it down for a big bonus. Levels 6, 12, 15, 18, 21, 24, 26, 28, 29, 30, 32, 34 and 36 have a boss fight. The music switches to a heavier version of the current song while a boss is overhead.
 
-**Songs** run about two minutes before they repeat, with a hook variation, a breakdown and a build back into the drop.
+**Boss phases.** At half health, or once its last wave starts, a boss is **ENRAGED**: it swells, its seams glow red-hot, it sways wider, its lane strikes land faster and two at a time, and it brings in a hazard it had not used yet. The song picks up the pace with it.
+
+**Road events.** Further in, the road itself changes for a stretch: a **Blackout** (the lights go out and only the hazards, orbs and rails glow), a **Mirror** (the screen flips left to right), a **Gravity Flip** (you race the ceiling of a tunnel, the world hanging overhead) and a **Narrow Bridge** (three lanes over a chasm). Later levels bring them in one at a time.
+
+**Risk lanes, combos and repairs.** Some stretches light one edge lane gold: it is packed with hazards, and its orbs are worth triple. Named hazard patterns such as **Zipper**, **Gauntlet Run**, **Staircase**, **Crossfire**, **Minefield**, **Bowling Alley** and **Shell Game** put up a banner when you clear them. Reach the top multiplier with a perfect dodge for a slow-motion **CLUTCH** moment and bonus points. When your shield is down, green **repair** pickups appear that put one charge back.
+
+**Weather and time of day.** Some levels, and endless runs from time to time, build into a storm: dark cloud, heavier rain, and lightning that lights the hazards for a moment. Endless runs also pass from sunset to night to dawn. Finish a level and you cross a gate dressed for its world while the camera swings round for a victory fly-by.
+
+**Songs** run about two minutes before they repeat, with a hook variation, a breakdown and a build back into the drop. While you race, the music's filter opens as you speed up, and drops away for a beat when you take a hit.
 
 The **Garage** is a live showroom: your craft cruises an empty road under studio light while the camera circles it, and OVERDRIVE and impact effects play while their tabs are open.
 
@@ -123,6 +131,8 @@ Each solid hazard also wears a **topper** in its world's style, so you can tell 
 - **Share a ghost.** **SHARE GHOST CODE** copies a text code; a friend pastes it under **GHOSTS** on the main menu and races your exact run, offline. Codes are about 600 characters for a short level and a few thousand for a long endless run. Daily and Weekly codes only work for that day or week.
 - **Clips.** While you race, the game keeps the last 15 to 30 seconds of video and sound. Press **C** (or **SAVE CLIP** on the pause and results screens) to save it to your downloads folder as a 1280×720 video: MP4 where the browser can encode it, otherwise WebM. Turn it off under Replays in Settings.
 - **Photo mode.** Pause and pick **PHOTO MODE** (or press P while racing). Orbit the frozen scene with the mouse or WASD, zoom, tilt, change the lens, try seven filters (None, Noir, Sepia, Arctic, Vapor, Punch, 8-Bit) and press Enter to save a PNG.
+- **Course codes.** After a Remix or an endless run, **SHARE COURSE CODE** copies a short code (about 25 characters) that rebuilds the same course, worlds and difficulty on any copy of the game. A friend pastes it in **GHOSTS**, in the same box as ghost codes.
+- **Course editor.** **EDITOR** on the main menu: click the cells of a five-lane grid to place blocks, barriers, gates, pits and lasers, row by row, in a world and difficulty you pick. Rows with no way through turn red. **TEST DRIVE** runs it; **CHECK AND SHARE** has the autopilot drive it first and only gives you a code once it gets through clean.
 - **Jukebox.** **JUKEBOX** on the main menu plays every world's song, with its boss mix, a play-all queue and a visualizer. Each track unlocks when you first reach its world.
 
 ## Upgrades
@@ -144,7 +154,9 @@ Upgrades apply everywhere except the Daily Challenge and Weekly Gauntlet, which 
 
 ## Unlocks
 
-The 37 achievements unlock craft, paint jobs, starting worlds, trails, impact effects, energy shapes and OVERDRIVE styles. All of them are feats of skill.
+The 47 achievements unlock craft, paint jobs, starting worlds, trails, impact effects, energy shapes, OVERDRIVE styles and **Body Kit** parts you can see on your craft: fins, a rear wing, boosters, canards and blades. All of them are feats of skill. Five are secret and show as ? ? ? until you find them.
+
+**STATISTICS** has three tabs: your records, your achievements, and **GRAPHS** (your best score over time, the hazards that hit you most, and the worlds you have driven furthest in).
 
 ## Good to know
 
@@ -152,6 +164,9 @@ The 37 achievements unlock craft, paint jobs, starting worlds, trails, impact ef
 - **Sticky Keys**: tapping Shift five times normally opens a Windows dialog. The launcher turns off only that shortcut while the game runs and restores it on exit. If the launcher is force-closed, the shortcut returns at your next sign-in.
 - **Slow PC?** Adaptive resolution is on by default. You can also pick Low or Medium in Settings.
 - **Accessibility**: **Colour-blind hazard symbols** add a shape to each hazard's face on top of its colour: an X on blocks to go around, an up arrow on barriers to jump, a down arrow on gates to slide under. **Reduced flashing** calms lightning, flicker, beat pulses, OVERDRIVE flashes and blinking HUD warnings. You can also turn down camera shake, screen flashes and motion blur. All of these are under Accessibility in Settings.
+- **Practice**: on the Levels screen pick **PRACTICE**, then a level and where to start: the start, 25%, 50% or 75%. The autopilot flies you there and hands over. Nothing is scored, and a crash puts you back at your checkpoint.
+- **Game speed**: under ACCESSIBILITY in Settings, slow the whole game to as little as 70%.
+- **Controllers** rumble with a different pattern for each kind of hazard: a building roll, two slow swings, a hard thud, a long grind, a fast buzz.
 - **Retro look**: the CRT scanlines and chiptune sound effects are on by default; switch either off under RETRO in Settings.
 
 ## Licence

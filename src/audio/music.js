@@ -95,6 +95,7 @@ export class Music {
     this.bassEnv.gain.cancelScheduledValues(t); this.bassEnv.gain.setTargetAtTime(0, t, 0.08); this.sub.frequency.setTargetAtTime(20, t, 0.2);
   }
   muffle(on) { this.muffled = on; this.mix(0.08); }
+  dip() { const t = this.ctx.currentTime, b = 60 / (this.tempo || 120); this.dipUntil = t + b; this.filter.frequency.cancelScheduledValues(t); this.filter.frequency.setTargetAtTime(240, t, 0.015); setTimeout(() => this.mix(0.15), b * 1000 + 20); }
   set(intensity, od, speed) { this.intensity = intensity; this.od = od; this.speed = speed; }
   mix(k = 0.25) {
     const t = this.ctx.currentTime, i = this.intensity, od = this.od, L = this.L, to = (n, v) => n.gain.setTargetAtTime(v, t, k), st = this.style;
@@ -111,6 +112,8 @@ export class Music {
       to(L.bell, 0.46 + 0.3 * ramp(0, 0.35)); to(L.pad, 0.16 + 0.34 * ramp(0.25, 0.8) + od * 0.14); to(L.arp, 0.5 * ramp(0.25, 0.6) + od * 0.16); to(L.lead, 0.42 * ramp(0.65, 1) + od * 0.5);
       cut = 5200 + 12000 * Math.max(ramp(0, 0.3), od);
     }
+    if (st !== 'menu' && st !== 'zen') cut *= 0.42 + 0.58 * Math.min(1, Math.max(0, this.speed || 0)); // the song opens up as you go faster
+    if (t < (this.dipUntil || 0)) cut = 240; // and drops away for a beat when you are hit
     this.trim.gain.setTargetAtTime(this.song.gain || 1, t, 0.03);
     if (this.muffled) cut = 420;
     to(this.rev, this.muffled ? 0.04 : 0.5); to(this.clap, this.muffled ? 0.02 : 0.22);
@@ -125,7 +128,7 @@ export class Music {
     if (this.nextT < t - 0.3) this.nextT = t + 0.02; // resumed after being suspended
     if (t - (this.lastMix || 0) > 0.1) { this.lastMix = t; this.mix(); }
     while (this.nextT < t + ahead) {
-      this.tempo = this.style === 'zen' ? (this.song.drums ? this.song.bpm * 0.86 : 118) : this.song.bpm + (this.style === 'menu' ? -8 : (this.speed * 20 + this.od * 5) * (this.song.push ?? 1) + (this.boss ? 6 : 0));
+      this.tempo = this.style === 'zen' ? (this.song.drums ? this.song.bpm * 0.86 : 118) : this.song.bpm + (this.style === 'menu' ? -8 : (this.speed * 20 + this.od * 5) * (this.song.push ?? 1) + (this.boss ? 6 : 0) + (this.boss && this.rage ? 8 : 0));
       if (this.song.drums) this.playGenre(this.step, this.nextT); else this.play(this.step, this.nextT); this.step++; this.nextT += 15 / this.tempo;
     }
   }

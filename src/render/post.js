@@ -31,16 +31,18 @@ export class Post {
       uCRT: { value: 1 },
       tex: t(), bloom: t(), uBloom: { value: 0.9 }, uBlur: { value: 0 }, uChroma: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.55) },
       uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uVig: { value: 1 }, uHurt: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 },
-      uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 }, uWarp: { value: 0 }, uRain: { value: 0 }, uDmg: { value: 0 }, uWet: { value: 0 }, uNova: { value: 0 }, uCalm: { value: 0 }, uFilter: { value: 0 },
+      uShock: { value: new THREE.Vector4(0.5, 0.4, 0, 0) }, uOD: { value: 0 }, uStyle: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uFade: { value: 1 }, uWarp: { value: 0 }, uRain: { value: 0 }, uDmg: { value: 0 }, uWet: { value: 0 }, uDark: { value: 0 }, uMirX: { value: 0 }, uNova: { value: 0 }, uCalm: { value: 0 }, uFilter: { value: 0 },
     };
     this.comp = pass(/* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tex, bloom; uniform vec2 uCenter; uniform vec4 uFlash, uShock; uniform vec3 uTint;
-      uniform float uDmg, uWet, uCRT, uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade, uWarp, uRain, uNova, uCalm, uFilter;
+      uniform float uDark, uMirX, uDmg, uWet, uCRT, uBloom, uBlur, uChroma, uVig, uHurt, uTime, uAspect, uOD, uStyle, uSat, uFade, uWarp, uRain, uNova, uCalm, uFilter;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
       void main(){
         vec2 cu = vUv - .5; cu *= 1. + dot(cu*vec2(uAspect*.6, 1.), cu*vec2(uAspect*.6, 1.))*.07*uCRT; // a gently curved tube
-        vec2 uv = cu + .5, q = (uv - uCenter)*vec2(uAspect, 1.); float r = length(q);
+        vec2 uv = cu + .5; float seam = 0.;
+        if(uMirX > 0.){ seam = exp(-abs(vUv.x - uMirX)*90.)*step(uMirX, .995); if(vUv.x < uMirX) uv.x = 1. - uv.x; } // MIRROR WORLD: a seam sweeps across and flips the world
+        vec2 q = (uv - uCenter)*vec2(uAspect, 1.); float r = length(q);
         // expanding shockwave: uShock = centre.xy, radius, strength
         vec2 sd = (uv - uShock.xy)*vec2(uAspect,1.); float sr = length(sd), band = (sr - uShock.z)/.11;
         uv -= normalize(sd + 1e-5)*exp(-band*band)*uShock.w*.06;
@@ -80,6 +82,7 @@ export class Post {
         #endif
         c = min(max(c, vec3(0.)), vec3(60.));
         c += texture2D(bloom, uv).rgb*uBloom;
+        c += vec3(.7,.9,1.)*seam*2. + vec3(.45,.75,1.)*uMirX*smoothstep(.43,.5,abs(vUv.x-.5))*.3; // a mirror's edge while it lasts
         float l = dot(c, vec3(.25,.6,.15));
         if(uStyle > 2.5) c = mix(c, vec3(l)*vec3(1.05,1.,1.12) + max(c - l, 0.)*vec3(.9,.1,.5), uOD*.8);   // whiteout: bleached grade
         c = mix(vec3(l), c, uSat);

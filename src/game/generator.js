@@ -61,18 +61,24 @@ const PHRASES = [
 ];
 const EARLY = ['movers', 'popups', 'shifters', 'crushers', 'drops', 'rollers', 'pendulums'];
 export const BOSSES = [
-  { name: 'THE WARDEN', attacks: ['drops', 'lasers', 'drops', 'needle'] },
-  { name: 'THE JUGGERNAUT', attacks: ['rollers', 'crushers', 'rollers', 'scatter'] },
-  { name: 'THE HYDRA', attacks: ['pendulums', 'popups', 'movers', 'pendulums'] },
-  { name: 'THE MANTA', attacks: ['lasers', 'shifters', 'drops', 'lasers'] },
-  { name: 'THE COLOSSUS', attacks: ['crushers', 'pendulums', 'popups', 'crushers'] },
-  { name: 'THE SERPENT', attacks: ['rollers', 'movers', 'lasers', 'weave'] },
-  { name: 'THE TEMPEST', attacks: ['lasers', 'drops', 'needle', 'drops'] },
-  { name: 'THE BEHEMOTH', attacks: ['rollers', 'hurdles', 'pendulums', 'rollers'] },
-  { name: 'THE MAINFRAME', attacks: ['shifters', 'lasers', 'popups', 'shifters'] },
-  { name: 'THE BOG KING', attacks: ['pits', 'movers', 'crushers', 'weave'] },
+  { name: 'THE WARDEN', attacks: ['drops', 'lasers', 'drops', 'needle'], rage: ['rollers', 'crushers', 'pendulums'] },
+  { name: 'THE JUGGERNAUT', attacks: ['rollers', 'crushers', 'rollers', 'scatter'], rage: ['lasers', 'drops', 'pendulums'] },
+  { name: 'THE HYDRA', attacks: ['pendulums', 'popups', 'movers', 'pendulums'], rage: ['crushers', 'rollers', 'drops'] },
+  { name: 'THE MANTA', attacks: ['lasers', 'shifters', 'drops', 'lasers'], rage: ['pits', 'rollers', 'movers'] },
+  { name: 'THE COLOSSUS', attacks: ['crushers', 'pendulums', 'popups', 'crushers'], rage: ['drops', 'rollers', 'lasers'] },
+  { name: 'THE SERPENT', attacks: ['rollers', 'movers', 'lasers', 'weave'], rage: ['pendulums', 'pits', 'crushers'] },
+  { name: 'THE TEMPEST', attacks: ['lasers', 'drops', 'needle', 'drops'], rage: ['shifters', 'rollers', 'movers'] },
+  { name: 'THE BEHEMOTH', attacks: ['rollers', 'hurdles', 'pendulums', 'rollers'], rage: ['lasers', 'crushers', 'drops'] },
+  { name: 'THE MAINFRAME', attacks: ['shifters', 'lasers', 'popups', 'shifters'], rage: ['drops', 'movers', 'pendulums'] },
+  { name: 'THE BOG KING', attacks: ['pits', 'movers', 'crushers', 'weave'], rage: ['pendulums', 'rollers', 'lasers'] },
 ];
 const NOT_ZEN = ['gauntlet', 'squeeze', 'slalom', 'needle', 'popups'];
+// Named hazard combos: two or three phrases back to back under one name, with a banner if you clear it clean.
+// Only ones whose parts the course has already taught.
+export const COMBOS = [
+  ['ZIPPER', ['weave', 'slalom']], ['GAUNTLET RUN', ['gauntlet', 'needle']], ['STAIRCASE', ['hurdles', 'ducks', 'hurdles']],
+  ['CROSSFIRE', ['lasers', 'crushers']], ['MINEFIELD', ['pits', 'drops']], ['BOWLING ALLEY', ['rollers', 'pendulums']], ['SHELL GAME', ['shifters', 'popups']],
+];
 // Power-ups float at the end of a breather, on the racing line. They come from their own dice, so a
 // level's course is the same with or without them.
 export const POWERS = {
@@ -89,7 +95,8 @@ export class Generator {
     this.mode = mode;
     this.rng = new RNG(seed); this.prng = new RNG((seed ^ 0x51f15e) + 977); this.pows = []; this.powGap = 2;
     this.bossN = this.prng.int(0, BOSSES.length - 1); // endless runs open with a different boss each time
-    this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = []; this.pads = [];
+    this.obstacles = []; this.orbs = []; this.rows = []; this.path = []; this.phrases = []; this.pads = []; this.repairs = [];
+    this.rrng = new RNG((seed ^ 0x2e9a1) + 31); this.repGap = 3; // shield repairs have their own dice, so the course is the same either way
     this.ev = 0; this.lastEvent = ''; this.bossDone = false; this.vMul = 1;
     this.nextId = 1;
     this.prev = { s: 0, end: 20, lane: 2, action: NONE };
@@ -125,6 +132,18 @@ export class Generator {
   }
   nextPhrase() {
     const m = this.mode;
+    if (m.custom) { // a course from the editor: its rows in order, then open road to the line
+      if (this.customDone) { this.reward(2, this.prev.lane); return; }
+      this.customDone = true; this.begin('custom');
+      m.custom.forEach((row, i) => {
+        if (!/[^.]/.test(row)) { this.hop(this.prev.lane, 0.8); return; }
+        const PASS = '.LHGZ'; let lane = -1, bk = 1e9;
+        for (let l = 0; l < LANES; l++) { if (!PASS.includes(row[l])) continue; const k = Math.abs(l - this.prev.lane) * 2 + (row[l] === '.' ? 0 : 1); if (k < bk) { bk = k; lane = l; } }
+        this.row([...row], lane, { scale: 1.05 });
+        if (i % 8 === 7 && i < m.custom.length - 1) { this.end(); this.begin('custom'); }
+      });
+      this.end(); return;
+    }
     if (m.boss != null && !this.bossDone && this.prev.end >= m.length * 0.28) { this.bossDone = true; this.fight(m.boss); return; }
     while (this.eventAt(this.ev) < this.prev.end - this.v * 3) this.ev++; // a long boss fight skips the slots it covered
     if (this.prev.end + this.v >= this.eventAt(this.ev) && !(m.length && this.prev.end > m.length - this.v * 7)) {
@@ -138,6 +157,13 @@ export class Generator {
         && (this.mode.phrases ? this.mode.phrases.includes(n) : at >= min || (this.mode.early && EARLY.includes(n)))
         && !(this.mode.zen && NOT_ZEN.includes(n)))
       .map(([n, , a, b]) => [n, a + (b - a) * d]);
+    if (!m.zen && d > 0.25 && r.chance(0.15) && (!m.phrases || m.phrases.includes('hurdles') || m.phrases.includes('ducks'))) { this.begin('risk'); this.risk(); this.end(); return; }
+    const combos = COMBOS.filter(([, parts]) => parts.every((p) => (m.phrases ? m.phrases.includes(p) : PHRASES.some(([n, min]) => n === p && at >= min))));
+    if (!m.zen && d > 0.35 && combos.length && r.chance(0.18)) {
+      const [title, parts] = r.pick(combos); this.begin('combo'); this.phrase.combo = title;
+      for (const p of parts) this[p](3 + Math.round(d * 2));
+      this.end(); return;
+    }
     const name = r.weighted(pool);
     this.lastPhrase = name;
     this.begin(name);
@@ -198,7 +224,7 @@ export class Generator {
       else if (c === 'R') { o.settle0 = 0; o.settle1 = v * 1.5; } // only for the warning; the roll is drawn, the box never moves
       else if (c === 'W') { o.amp = r.range(3, 5) * (r.chance(0.5) ? 1 : -1); o.freq = (Math.PI * 2) / (v * r.range(1.4, 1.8)); o.settle0 = v * 0.48; o.settle1 = v * 1.1; }
       else if (c === 'Z') { o.slideIn = (Math.sign(o.x) || (r.chance(0.5) ? 1 : -1)) * 11; o.settle0 = v * 0.6; o.settle1 = v * 1.2; }
-      else if (c === 'S') { o.settle0 = v * 0.8; o.settle1 = v * 1.3; }
+      else if (c === 'S') { o.settle0 = v * (this.rage ? 0.62 : 0.8); o.settle1 = v * (this.rage ? 1.0 : 1.3); o.rage = this.rage; } // enraged beams fall faster
       else if (c === 'J' || c === 'K') { o.settle0 = v * 0.72; o.settle1 = v * 1.15; }
       i = j;
     }
@@ -253,6 +279,7 @@ export class Generator {
       const side = lane <= 2 ? lane + r.int(1, 2) : lane - r.int(1, 2);
       this.orb(start + len * 0.6, laneX(side), r.chance(0.5) ? 2.3 : 0.9, true);
     }
+    if (a.s > 0 && this.mode.shield > 0 && --this.repGap <= 0) { this.repGap = 3 + this.rrng.int(0, 2); this.repairs.push({ id: this.nextId++, s: start + len * 0.45, x: laneX(lane), y: 1.0, got: false, live: null }); } // only appears if your shield is down when it comes into view
     if (a.s > 0 && !this.mode.noPowers && --this.powGap <= 0 && this.prng.chance(0.45)) { // a power-up where the line settles
       const pool = POWER_IDS.filter((k) => !(this.mode.zen && k === 'barrier') && k !== this.lastPow);
       const kind = this.lastPow = this.prng.pick(pool); this.powGap = 2 + this.prng.int(0, 2);
@@ -265,7 +292,8 @@ export class Generator {
 
   // ---- events: announced set pieces between portals ----------------------
   event() {
-    const pool = (this.mode.events || (this.mode.zen ? ['rush', 'boost'] : ['rush', 'surge', 'boost'])).filter((e) => e !== this.lastEvent);
+    const late = this.prev.end > 2500 ? ['blackout', 'mirror', 'flip', 'bridge'] : []; // the endless modes add the road twists once you are well in
+    const pool = (this.mode.events || (this.mode.zen ? ['rush', 'boost', 'flip'] : ['rush', 'surge', 'boost', ...late])).filter((e) => e !== this.lastEvent);
     const name = this.lastEvent = this.rng.pick(pool);
     this.begin(name, name);
     this[name]();
@@ -284,9 +312,14 @@ export class Generator {
     this.begin('boss', 'boss');
     const B = BOSSES[kind], ph = this.phrase; ph.boss = { kind, strikes: 0 };
     this.reward(2.4, this.prev.lane);
+    // Phase two: the last wave. The boss turns on (at half health, or here at the latest), fires two beams at once,
+    // faster, and brings in a hazard it has not used yet (one the course has already taught).
+    const taught = this.mode.phrases, rage = B.rage.find((p) => !taught || taught.includes(p)) || B.attacks[0];
     for (let wave = 0; wave < 3; wave++) {
-      this.strikes(wave && !this.mode.length ? 2 : 1); // each wave opens with the boss firing at the lane you are in
-      for (let i = 0; i < 1 + wave + (wave && !this.mode.length ? 1 : 0); i++) this[B.attacks[(i + wave) % B.attacks.length]](2); // shorter on a fixed course, so it always ends before the finish
+      if (wave === 2) { ph.boss.rageAt = this.prev.end; this.rage = true; }
+      this.strikes(wave === 2 ? 2 : wave && !this.mode.length ? 2 : 1); // each wave opens with the boss firing at the lane you are in
+      for (let i = 0; i < 1 + wave + (wave && !this.mode.length ? 1 : 0); i++) this[wave === 2 && i === 0 ? rage : B.attacks[(i + wave) % B.attacks.length]](2); // shorter on a fixed course, so it always ends before the finish
+      if (wave === 2) this.rage = false;
       for (let i = 0; i < 4; i++) { this.hop(this.step(1, i ? 1 : 0), 0.7); this.orb(this.prev.end, laneX(this.prev.lane), 0.95, false, true); if (!this.mode.length || this.prev.end < this.mode.length - 20) ph.boss.strikes++; } // only cores before the finish count
     }
     ph.boss.hp = Math.max(1, Math.ceil(ph.boss.strikes * 0.7));
@@ -295,7 +328,8 @@ export class Generator {
   strikes(n) { // the beam lands in the lane you were in; the path moves one lane over
     for (let i = 0; i < n; i++) {
       const from = this.prev.lane, l = from === 0 ? 1 : from === LANES - 1 ? LANES - 2 : from + (this.rng.chance(0.5) ? 1 : -1), c = Array(LANES).fill('.');
-      c[from] = 'S'; const k = from + (from - l); if (this.d > 0.45 && k >= 0 && k < LANES && this.rng.chance(0.45)) c[k] = 'S';
+      c[from] = 'S'; const k = from + (from - l), k2 = l + (l - from), two = this.rage || (this.d > 0.45 && this.rng.chance(0.45));
+      if (two) { if (k >= 0 && k < LANES) c[k] = 'S'; else if (this.rage && k2 >= 0 && k2 < LANES) c[k2] = 'S'; } // enraged: always two beams
       this.row(c, l, { scale: 1.2 });
     }
   }
@@ -344,6 +378,42 @@ export class Generator {
     this.vMul = HYPER; this.hop(this.prev.lane, 0.6);
     for (let i = 0; i < 2; i++) this[this.rng.pick(pool)](3 + Math.round(this.d * 2));
     ph.fastEnd = this.prev.end; this.hop(this.prev.lane, 1.1); this.vMul = 1;
+  }
+  // A risk lane: one lane packed with barriers and gates, every orb in it worth triple. The rest of the road is clear.
+  risk() {
+    const ph = this.phrase, m = this.mode, jump = !m.phrases || m.phrases.includes('hurdles'), duck = !m.phrases || m.phrases.includes('ducks');
+    const lane = this.prev.lane <= 2 ? 0 : LANES - 1;
+    while (this.prev.lane !== lane) this.hop(this.prev.lane + Math.sign(lane - this.prev.lane) * Math.min(2, Math.abs(lane - this.prev.lane)), 0.8);
+    const o0 = this.orbs.length; ph.risk = { lane, a: this.prev.end, b: 0 };
+    const n = 5 + Math.round(this.d * 3);
+    for (let i = 0; i < n; i++) { const c = Array(LANES).fill('.'); c[lane] = jump && duck ? (i % 2 ? 'H' : 'L') : jump ? 'L' : 'H'; this.row(c, lane, { scale: 1.1, orbs: true }); }
+    ph.risk.b = this.prev.end + 3;
+    for (let i = o0; i < this.orbs.length; i++) if (Math.abs(this.orbs[i].x - laneX(lane)) < 1.2) this.orbs[i].triple = true;
+  }
+  // ---- road twists: each marks a zone of road [a, b] the renderer (and for the bridge, the sim) reacts to.
+  zoneOf(kind, fill) {
+    const ph = this.phrase; this.hop(this.prev.lane, 0.9);
+    ph.zone = { kind, a: this.prev.end, b: 0 }; fill(); ph.zone.b = this.prev.end + 4;
+    this.hop(this.prev.lane, 1.3); // clear road while it comes back
+  }
+  soft() { // gentle phrases the course has already taught
+    const ok = ['scatter', 'hurdles', 'ducks', 'weave', 'needle', 'mixed'], m = this.mode.phrases, pool = ok.filter((p) => !m || m.includes(p));
+    return pool.length ? pool : ['scatter'];
+  }
+  blackout() { this.zoneOf('dark', () => { for (let i = 0; i < 2; i++) this[this.rng.pick(this.soft())](3 + Math.round(this.d * 2)); }); }
+  mirror() { this.zoneOf('mirror', () => { for (let i = 0; i < 2; i++) this[this.rng.pick(this.soft())](3 + Math.round(this.d)); }); }
+  flip() { this.zoneOf('flip', () => { for (let i = 0; i < 2; i++) this[this.rng.pick(this.mode.zen ? ['weave'] : this.soft())](3 + Math.round(this.d * 2)); }); }
+  bridge() { // only the middle three lanes: blocks, barriers and gates on a narrow span
+    if (this.prev.lane < 1 || this.prev.lane > 3) this.hop(Math.min(3, Math.max(1, this.prev.lane)), 0.8);
+    this.zoneOf('bridge', () => {
+      const n = 6 + Math.round(this.d * 4), m = this.mode.phrases, jump = !m || m.includes('hurdles'), duck = !m || m.includes('ducks');
+      for (let i = 0; i < n; i++) {
+        const opts = [1, 2, 3].filter((l) => Math.abs(l - this.prev.lane) <= 2), l = this.rng.pick(opts), c = Array(LANES).fill('.');
+        for (const k of [1, 2, 3]) if (k !== l && this.rng.chance(0.5 + this.d * 0.3)) c[k] = 'B';
+        const r = this.rng.next(); if (jump && r < 0.25) c[l] = 'L'; else if (duck && r < 0.45) c[l] = 'H';
+        this.row(c, l, { scale: 1.05 });
+      }
+    });
   }
   stampede() { // the heavy hazards all at once, only ones this course has already taught
     const heavy = ['rollers', 'pendulums', 'drops', 'crushers', 'movers', 'popups'], ph = this.mode.phrases, pool = heavy.filter((p) => !ph || ph.includes(p));
@@ -478,7 +548,7 @@ export class Generator {
     const shift = (a, done) => { let i = 0; while (i < a.length && done(a[i])) i++; if (i) a.splice(0, i); };
     if (this.obstacles.length && this.obstacles[0].s < s) this.obstacles = this.obstacles.filter((o) => o.s + o.len > s);
     if (this.orbs.length && (this.orbs[0].s < s || this.orbs[0].got)) this.orbs = this.orbs.filter((o) => o.s > s && !o.got);
-    shift(this.pads, (p) => p.s < s); shift(this.pows, (p) => p.s < s);
+    shift(this.pads, (p) => p.s < s); shift(this.pows, (p) => p.s < s); shift(this.repairs, (p) => p.s < s);
     shift(this.rows, (r) => r.passed);
     shift(this.path, (w) => w.end < s);
     shift(this.phrases, (p) => p.done);

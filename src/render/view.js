@@ -1,6 +1,6 @@
 // Owns the renderer, camera and visual reactions to game events.
 import * as THREE from 'three';
-import { U, mirrors, damp } from './shared.js';
+import { U, mirrors, damp, lit } from './shared.js';
 import { Post } from './post.js';
 import { Environment, look } from './environment.js';
 import { Portals } from './portal.js';
@@ -38,7 +38,7 @@ export class View {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.r.outputColorSpace = THREE.LinearSRGBColorSpace; // the composite pass encodes sRGB itself
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 1200);
-    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); this.ents = new Entities(this.scene); this.boss = new Bosses(this.scene); this.warp = new Warp(this.scene); this.ship = new Ship(this.scene); this.ghost = new GhostShip(this.scene); this.parts = new Particles(this.scene);
+    this.env = new Environment(this.scene); this.portals = new Portals(this.scene); lit(() => { this.ents = new Entities(this.scene); this.boss = new Bosses(this.scene); this.warp = new Warp(this.scene); this.ship = new Ship(this.scene); this.ghost = new GhostShip(this.scene); }); this.parts = new Particles(this.scene);
     this.post = new Post(this.r);
     this.fx = { trauma: 0, flash: 0, flashC: WHITE, shock: 0, shockR: 9, punch: 0, hurt: 0, kick: 0, chroma: 0 };
     this.opt = { blur: 0.25, shake: 0.5, flash: 0.6, bloom: 0.45, fov: 66 };
@@ -48,7 +48,7 @@ export class View {
     this.setOD('hyperlight');
   }
   setOD(id) { this.odStyle = OD_STYLES[id] || OD_STYLES.hyperlight; this.post.u.uStyle.value = this.odStyle.style; this.post.u.uTint.value.copy(this.odStyle.tint); }
-  equip(e) { this.env.set(e.env); this.ship.setPaint(e.paint); this.ship.setCraft(e.craft); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
+  equip(e) { this.env.set(e.env); this.ship.setPaint(e.paint); this.ship.setKit(e.kit || 'stock'); this.ship.setCraft(e.craft); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
   configure(s) {
     const q = this.q = QUALITY[s.quality] || QUALITY.high;
     Object.assign(this.opt, { blur: s.blur, shake: s.shake, flash: s.calm ? Math.min(s.flash, 0.2) : s.flash, bloom: s.bloom, fov: s.fov });
@@ -142,6 +142,10 @@ export class View {
       }
       case 'bubble': this.warp.burst(); this.flash(C('#46ff9c'), 0.12); this.shake(0.4); f.chroma = 1.6; P.burst(60, { x: p.x, y, z: -1, speed: 9, back: -12, up: 3, life: 0.6, colors: [C('#46ff9c'), WHITE], size: 0.4, gain: 1.6, shape: SHAPE.shard, scroll: 0.2 }); break;
       case 'bossIn': this.shake(0.25); this.flash(MAG, 0.12); break;
+      case 'clutch': this.flash(GOLD, 0.3); this.shock(1.3); f.punch += 1.4; P.burst(90, { x: p.x, y, speed: 16, life: 1, colors: [GOLD, WHITE], size: 0.5, shape: fxs, scroll: 0.05 }); break;
+      case 'repair': this.flash(new THREE.Color('#5dff8a'), 0.15); P.burst(40, { x: e.x, y: 1, speed: 8, life: 0.6, colors: [new THREE.Color('#5dff8a'), WHITE], size: 0.4, scroll: 0.2 }); break;
+      case 'comboClear': this.flash(GOLD, 0.12); f.punch += 0.6; break;
+      case 'bossRage': { const b = this.boss.pos; P.burst(90, { x: b.x, y: b.y, z: b.z, w: 9, h: 6, d: 4, speed: 22, life: 1.1, colors: [new THREE.Color('#ff3018'), new THREE.Color('#ffb040'), WHITE], size: 1.4, gain: 2.2, scroll: 0 }); this.flash(new THREE.Color('#ff2010'), 0.35); this.shock(1.2); this.shake(0.6); f.punch -= 0.8; break; }
       case 'strike': { this.boss.struck(); const b = this.boss.pos; P.burst(30, { x: b.x, y: b.y, z: b.z, w: 3, h: 3, speed: 14, life: 0.6, colors: [GOLD, WHITE], size: 1.2, gain: 2, scroll: 0 }); this.shake(0.08); break; }
       case 'bossDown': { const b = this.boss.pos; for (let k = 0; k < 3; k++) P.burst(80, { x: b.x, y: b.y, z: b.z, w: 10, h: 6, d: 6, speed: 26, life: 1.4, colors: [GOLD, WHITE, MAG], size: 1.6, gain: 2.4, scroll: 0, gravity: 9 }); this.flash(WHITE, 0.5); this.shock(1); this.shake(0.6); break; }
     }
@@ -161,6 +165,29 @@ export class View {
     this.hyper = damp(this.hyper || 0, game0 && sim.hyper ? 1 : 0, 4, raw); this.stretchK = damp(this.stretchK || 0, game0 && sim.stretch ? 1 : 0, 2, raw);
     this.env.update(raw, { od, odPal: this.odStyle.pal, speed: U.uSpeed.value, playerX: p.x, curve: mode === 'garage' ? 0.2 : 1, bend: 1 + heat * 0.9 + this.stretchK * 0.3 });
     let tw = null; if (game0) for (const ph of sim.gen.phrases) if (ph.twist && ph.twist.b > sim.dist - 5 && ph.twist.a - sim.dist < 700) { tw = ph.twist; break; }
+    { // road twists: blackout, mirror world, gravity flip and the narrow bridge, each faded in over the road before it
+      const z = { dark: 0, mirror: 0, flip: 0 }; let br = null, d = sim.dist;
+      if (game0) for (const ph of sim.gen.phrases) { const q = ph.zone; if (!q) continue; if (q.a - d > 420) break; if (q.b < d - 60) continue;
+        const ramp = { dark: [70, 50], mirror: [22, 22], flip: [55, 45] }[q.kind];
+        if (ramp) z[q.kind] = Math.max(z[q.kind], Math.min(Math.max(0, (d - (q.a - ramp[0])) / ramp[0]), 1, Math.max(0, (q.b + ramp[1] - d) / ramp[1])));
+        if (q.kind === 'bridge' && !br) br = q; }
+      const sm = (k) => k * k * (3 - 2 * k);
+      U.uDark.value = sm(z.dark); this.post.u.uMirX.value = sm(z.mirror); U.uFlip.value = sm(z.flip);
+      U.uBridge.value.set(br ? br.a - d : -100, br ? br.b - d : -100);
+    }
+    { // storms build over some levels (and now and then on an endless run); lightning lights everything up for an instant
+      let st = 0; const m = sim.mode, d = sim.dist;
+      if (game0 && m.length && STORM_LEVELS.has(m.level)) { const u = d / m.length; st = sm1((u - 0.25) / 0.2) * (1 - sm1((u - 0.86) / 0.09)); }
+      else if (game0 && !m.length && !m.id === 'attract') { const c = (d % 7000) / 7000; st = sm1((c - 0.55) / 0.1) * (1 - sm1((c - 0.85) / 0.1)); }
+      this.storm = damp(this.storm || 0, st, 1, raw);
+      this.boltT = (this.boltT ?? 4) - raw; this.flashL = Math.max(0, (this.flashL || 0) - raw * 5);
+      if (this.storm > 0.5 && this.boltT <= 0) { this.boltT = 2.5 + Math.random() * 4.5; this.flashL = 1; this.bolt = 0.6 + Math.random() * 0.4; this.flash(new THREE.Color(0.85, 0.9, 1), 0.45 * o.flash + 0.1); }
+      U.uGloom.value = this.storm * 0.85 * (1 - Math.min(1, this.flashL * 1.6));
+      // day and night on an endless run: sunset, night, dawn and round again
+      const tod = game0 && !m.length && m.id !== 'attract' ? ((d / 15000) % 1) * 3 : 0, i = Math.floor(tod), k = sm1(tod - i);
+      const A = TOD[i % 3], B = TOD[(i + 1) % 3]; U.uGrade.value.set(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k);
+      if (!game0 || m.length || m.id === 'attract') U.uGrade.value.set(1, 1, 1);
+    }
     U.uTwist.value.set(tw ? tw.a - sim.dist : 0, tw ? tw.b - sim.dist : 1, tw ? tw.turns * Math.PI * 2 : 0, heat * 0.0008 * Math.sin(this.time * 0.31) * Math.min(1, o.shake * 2 + 0.3));
     // terrain shifts: each world rolls in its own way; levels roll harder as they heat up, endless runs as they go on
     const hillK = game0 ? (sim.mode.length ? 0.45 + 0.55 * heat : Math.min(1, 0.3 + sim.dist / 4000)) * (sim.mode.zen ? 0.6 : 1) : 0.35;
@@ -203,6 +230,12 @@ export class View {
     }
     this.ship.paint.uShow.value = g;
     pG.set(this.x * 0.78, 5.3 + this.y * 0.25 - (p.slide > 0 ? 0.35 : 0) - od * 0.35, 7.6 + pull + od * 0.5); lG.set(this.x * 0.6, 0.55 + this.y * 0.15, -14);
+    this.vic = damp(this.vic || 0, this.victory > 0 ? 1 : 0, 2.2, raw); if (this.victory > 0) this.victory += raw;
+    if (this.vic > 0.01) { // the victory fly-by: the camera swings round from behind the craft to its nose
+      const va = -0.5 + Math.min(this.victory || 3, 3) * 1.05, VR = 6.2 - Math.min(this.victory || 3, 3) * 0.5;
+      this.gP.set(this.x + Math.sin(va) * VR, 1.1 + Math.sin(this.victory * 0.9) * 0.5, Math.cos(va) * VR); this.gL.set(this.x, 0.6, -0.4);
+      pG.lerp(this.gP, this.vic); lG.lerp(this.gL, this.vic);
+    }
     cam.position.lerpVectors(pM, pG, e); this.look.lerpVectors(lM, lG, e); cam.position.y -= (f.thump || 0) * 0.28 * o.shake * e; // a landing settles the camera
     const s = f.trauma * f.trauma * o.shake, t = this.time * 31, rum = (U.uSpeed.value * 0.012 + od * 0.03) * o.shake * e;
     cam.position.x += (Math.sin(t * 1.1) + Math.sin(t * 2.3)) * (0.22 * s + rum * 0.4); cam.position.y += (Math.sin(t * 1.7 + 2) + Math.sin(t * 2.9)) * (0.2 * s + rum * 0.4);
@@ -230,7 +263,7 @@ export class View {
     u.uBlur.value = o.blur * e * (U.uSpeed.value * 0.16 + od * 0.2 + this.hyper * 0.15 + Math.max(0, f.punch) * 0.06);
     u.uChroma.value = (0.0004 + U.uSpeed.value * 0.0006 + od * 0.003 + f.chroma * 0.011) * (od > 0.2 && this.odStyle.style === 2 ? 1.8 : 1);
     u.uFlash.value.set(f.flashC.r, f.flashC.g, f.flashC.b, Math.min(0.85, f.flash * o.flash)); u.uHurt.value = f.hurt * (0.3 + 0.7 * o.flash);
-    u.uDmg.value = (this.ship.damage || 0) * o.flash * e; u.uWet.value = damp(u.uWet.value, (WEATHER[this.env.id] || W0).x * (game0 ? 1 : 0.4) * e, 1.5, raw);
+    u.uDmg.value = (this.ship.damage || 0) * o.flash * e; u.uWet.value = damp(u.uWet.value, Math.max((WEATHER[this.env.id] || W0).x * (game0 ? 1 : 0.4), this.storm || 0) * e, 1.5, raw);
     u.uShock.value.set(this.scr(0), this.scr(1), f.shockR, f.shock);
     u.uRain.value = damp(u.uRain.value, sim.od > 0 && sim.odTier >= 4 ? 1 : Math.max(this.hyper * 0.8, this.stretchK * heat * 0.7), 4, raw); this.nova = damp(this.nova || 0, sim.od > 0 && sim.odTier >= 5 ? od : 0, 3, raw); u.uNova.value = this.nova * Math.min(1, o.flash * 2 + (this.calm ? 0 : 0.3));
     u.uSat.value = damp(u.uSat.value, this.dead ? 0.25 : (this.env.air.mesh.visible ? 1.25 : 1) * (1 - sim.warpBlend * 0.35), 3, raw); u.uWarp.value = sim.warpBlend;
@@ -248,6 +281,9 @@ export class View {
     this.portals.show(false); this.env.set(id); this.boss.off();
   }
 }
+const STORM_LEVELS = new Set([6, 10, 13, 17, 22, 27, 31, 35]); // these levels build a storm as they go
+const TOD = [[1.08, 0.88, 0.8], [0.5, 0.55, 0.85], [1.04, 0.92, 1.0]]; // sunset, night, dawn
+const sm1 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const v3 = (a, b, c) => new THREE.Vector3(a, b, c), W0 = v3(0, 0, 0);
 // what each world does to the hull: [wet, frost, heat]
 const WEATHER = { coast: v3(0.45, 0, 0), reef: v3(0.8, 0, 0), storm: v3(1, 0, 0), swamp: v3(0.7, 0, 0), cloud: v3(0.35, 0.15, 0), frost: v3(0.15, 1, 0), lunar: v3(0, 0.2, 0), caldera: v3(0, 0, 1), rust: v3(0, 0, 0.45), dune: v3(0, 0, 0.3), savanna: v3(0, 0, 0.25), haunt: v3(0.2, 0.1, 0) };

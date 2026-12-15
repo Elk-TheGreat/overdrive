@@ -5,7 +5,7 @@ export const U = {
   uTime: { value: 0 }, uDist: { value: 0 }, uCurve: { value: new THREE.Vector2() },
   uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() },
   uFog: { value: new THREE.Color() },
-  uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uHill: { value: 0 }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 }, uCalm: { value: 0 }, uCB: { value: 0 },
+  uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uHill: { value: 0 }, uFlip: { value: 0 }, uDark: { value: 0 }, uGloom: { value: 0 }, uGrade: { value: new THREE.Vector3(1, 1, 1) }, uBridge: { value: new THREE.Vector2(-1, -1) }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 }, uCalm: { value: 0 }, uCB: { value: 0 },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
 };
 
@@ -18,7 +18,7 @@ export const COMMON = /* glsl */ `
     return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x), mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x), f.y); }
 `;
 const VERT = /* glsl */ `
-  uniform vec2 uCurve; uniform float uMirror, uHill; uniform vec4 uTwist;
+  uniform vec2 uCurve; uniform float uMirror, uHill, uFlip; uniform vec4 uTwist;
   float hill(float s){ return sin(s*.0151)*.6 + sin(s*.0237 + 1.3)*.4; }
   varying float vDepth;
   // The world bends away from the player; at z = 0 the bend is zero, so collisions stay exact.
@@ -32,6 +32,8 @@ const VERT = /* glsl */ `
     // ground beside it bends into a vortex and the far scenery stays where it is.
     an *= 1. - smoothstep(6.5, 26., length(w.xy - vec2(0., .6)));
     if(an != 0.){ float c = cos(an), s = sin(an); w.xy = mat2(c, s, -s, c)*w.xy; }
+    // Gravity flip: the world beside the road folds up into a ceiling overhead; the road and all on it stay put.
+    if(uFlip > 0.) w.y = mix(w.y, 13. - w.y, uFlip*smoothstep(6.6, 11., abs(w.x)));
     w.xy += uCurve * d * d;
     // Terrain shifts: the land ahead rolls in hills and dips, flattening out before it reaches you.
     w.y += uHill*(hill(uDist + d) - hill(uDist))*smoothstep(0., 45., d);
@@ -39,7 +41,7 @@ const VERT = /* glsl */ `
   }
 `;
 const FRAG = /* glsl */ `
-  uniform float uMirror; varying float vDepth;
+  uniform float uMirror, uDark, uLit, uGloom; uniform vec3 uGrade; varying float vDepth;
   // Fine detail becomes flicker once it is smaller than a pixel, so patterns settle to a flat tone with distance.
   float near(float a, float b){ return smoothstep(b, a, vDepth); }
   // New hazards and orbs melt in out of the haze instead of popping.
@@ -47,13 +49,17 @@ const FRAG = /* glsl */ `
   vec3 fog(vec3 c, float range){
     float q = vDepth/range, f = exp(-q*q);
     if(uMirror < 0.) c *= .42;
-    return mix(uFog, c, f);
+    float dk = (1. - uDark*(1. - uLit)*.94)*(1. - uGloom*(.62 - uLit*.3)); // BLACKOUT: the world goes dark; hazards, orbs and craft keep their light. A storm dims it all
+    vec3 g = mix(uGrade, vec3(1.), uLit*.6); // time of day
+    return mix(uFog*g*(1. - uDark*.9)*(1. - uGloom*.6), c*dk*g, f);
   }
 `;
 
+let litNow = 0; // materials made inside lit() keep their light in a blackout
+export function lit(f) { litNow = 1; try { return f(); } finally { litNow = 0; } }
 export function material({ vs, fs, uniforms = {}, mirror = false, ...opts }) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, uMirror: { value: mirror ? -1 : 1 }, ...uniforms },
+    uniforms: { ...U, uMirror: { value: mirror ? -1 : 1 }, uLit: { value: litNow }, ...uniforms },
     vertexShader: COMMON + VERT + vs, fragmentShader: COMMON + FRAG + fs,
     side: mirror ? THREE.DoubleSide : THREE.FrontSide, ...opts,
   });
