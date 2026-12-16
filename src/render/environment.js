@@ -33,8 +33,8 @@ function makeSky(scene) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
     uniforms: { ...U, uSky: style }, side: THREE.BackSide, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position = p.xyww; }',
-    fragmentShader: `${COMMON} varying vec3 vD; uniform float uSky, uFlip, uDark, uGloom; uniform vec3 uGrade; ${SKY}
-      void main(){ vec3 d = normalize(vD); d.y = mix(d.y, -d.y, uFlip); d = normalize(d + vec3(0., 1e-3, 0.)); vec3 c = sky(d, uSky, uA, uB, uC, uFog)*(1. - uDark*.93)*(1. - uGloom*.68)*uGrade;
+    fragmentShader: `${COMMON} varying vec3 vD; uniform float uSky, uFlip, uDark, uGloom, uHC; uniform vec3 uGrade; ${SKY}
+      void main(){ vec3 d = normalize(vD); d.y = mix(d.y, -d.y, uFlip); d = normalize(d + vec3(0., 1e-3, 0.)); vec3 c = sky(d, uSky, uA, uB, uC, uFog)*(1. - uDark*.93)*(1. - uGloom*.68)*(1. - uHC*.72)*uGrade;
         c += (uA*.5+vec3(.3))*exp(-abs(d.y)*22.)*uOD*.4*smoothstep(0.,.3,-d.z); gl_FragColor = vec4(c, 1.); }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = -100; scene.add(mesh);
@@ -115,7 +115,7 @@ function makeFloor(scene) {
         float f = exp(-vDepth*vDepth/55225.);
         float alpha = mix(1., mix(.93,.98,smoothstep(20.,120.,vDepth)), uGloss);
         if(uStyle > 3.5 && ax > 5.7) alpha = 1.; if(br*step(0., ex) > .5) alpha = 1.;
-        float dk = (1. - uDark*.9)*(1. - uGloom*.5); c *= mix(dk, 1., br)*uGrade; // in a blackout only the rails still glow
+        float dk = (1. - uDark*.9)*(1. - uGloom*.5)*(1. - uHC*.55); c *= mix(dk, 1., br)*uGrade; // in a blackout only the rails still glow
         c += uDark*(mix(uA,vec3(1.),.35)*line(ax - 5.75, .06)*.8);
         gl_FragColor = vec4(mix(uFog*dk*uGrade, c, f), mix(1., alpha, f));
       }`,
@@ -289,12 +289,15 @@ export class Environment {
     for (const id in BUILD) { const g = this.groups[id] = new THREE.Group(); BUILD[id](g); g.visible = false; scene.add(g); } // all built up front: portals must not hitch
   }
   set(id) {
-    if (this.id === id) return;
+    if (this.id === id && (this.variants?.[id] || null) === this.variant) return;
     if (this.id) this.groups[this.id].visible = false;
-    this.id = id; this.groups[id].visible = true; this.target = look(id);
-    const e = ENVIRONMENTS[id], air = e.air;
+    this.id = id; this.groups[id].visible = true; this.variant = this.variants?.[id] || null; this.target = look(id);
+    if (this.variant === 'neon') { const t = this.target; this.target = { ...t, a: t.c.clone(), b: t.a.clone(), c: t.b.clone(), fog: t.fog.clone().multiplyScalar(0.55) }; } // NEON: the palette turned round
+    const e = ENVIRONMENTS[id]; let air = e.air;
     this.sky.value = e.sky; this.floor.u.uStyle.value = e.sky;
     if (e.sun) { U.uSun.value.set(...e.sun[0]).normalize(); U.uSunC.value.setRGB(...e.sun[1]); U.uAmb.value.setRGB(...e.sun[2]); }
+    const snow = this.season === 'snow' && id === 'meridian' ? { color: [0.92, 0.96, 1], size: 0.085, fall: 2.4, drift: 1.4, alpha: 0.95 } : null; // December snow on Meridian
+    air = snow || air;
     this.air.mesh.visible = !!air;
     if (air) { this.air.u.uTint.value.setRGB(...air.color); this.air.u.uAir.value.set(air.size, air.fall, air.drift, air.alpha); this.air.u.uRing.value = air.ring || 0; }
     this.snap();

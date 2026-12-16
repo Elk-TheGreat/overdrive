@@ -31,7 +31,7 @@ export const OD_STYLES = {
 export const FX_STYLES = { sparks: SHAPE.spark, shards: SHAPE.shard, rings: SHAPE.ring, pixels: SHAPE.pixel };
 const CYAN = C('#2fe4ff'), MAG = C('#ff2f8e'), VIO = C('#9a5cff'), WHITE = C('#ffffff');
 const GOLD = new THREE.Color(1, 0.72, 0.15);
-const HAZ = { block: [MAG, MAG, WHITE], popup: [MAG, WHITE], wall: [MAG, VIO], mover: [MAG, WHITE, VIO], low: [CYAN, WHITE], high: [VIO, WHITE], pit: [CYAN, WHITE], crusher: [MAG, VIO, WHITE], drop: [MAG, WHITE], roller: [MAG, WHITE, VIO], pendulum: [MAG, WHITE], laser: [CYAN, WHITE] };
+const HAZ = { block: [MAG, MAG, WHITE], popup: [MAG, WHITE], wall: [MAG, VIO], mover: [MAG, WHITE, VIO], low: [CYAN, WHITE], high: [VIO, WHITE], pit: [CYAN, WHITE], crusher: [MAG, VIO, WHITE], drop: [MAG, WHITE], roller: [MAG, WHITE, VIO], pendulum: [MAG, WHITE], laser: [CYAN, WHITE], riser: [MAG, WHITE, VIO], train: [MAG, WHITE, WHITE] };
 
 export class View {
   constructor(canvas) {
@@ -48,11 +48,11 @@ export class View {
     this.setOD('hyperlight');
   }
   setOD(id) { this.odStyle = OD_STYLES[id] || OD_STYLES.hyperlight; this.post.u.uStyle.value = this.odStyle.style; this.post.u.uTint.value.copy(this.odStyle.tint); }
-  equip(e) { this.env.set(e.env); this.ship.setPaint(e.paint); this.ship.setKit(e.kit || 'stock'); this.ship.setCraft(e.craft); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
+  equip(e) { this.env.set(e.env); this.ship.setPaint(e.paint); this.ship.setKit(e.kit || 'stock'); this.ship.setCraft(e.craft); this.ship.setTrail(e.trail); this.ents.setOrb(e.orb, this.season); this.fxShape = FX_STYLES[e.fx] ?? 0; this.setOD(e.od); }
   configure(s) {
     const q = this.q = QUALITY[s.quality] || QUALITY.high;
     Object.assign(this.opt, { blur: s.blur, shake: s.shake, flash: s.calm ? Math.min(s.flash, 0.2) : s.flash, bloom: s.bloom, fov: s.fov });
-    this.calm = !!s.calm; U.uCalm.value = this.calm ? 1 : 0; U.uCB.value = s.cb ? 1 : 0; this.post.u.uCalm.value = U.uCalm.value;
+    this.cinema = s.cinema !== false; U.uHC.value = s.hc ? 1 : 0; this.calm = !!s.calm; U.uCalm.value = this.calm ? 1 : 0; U.uCB.value = s.cb ? 1 : 0; this.post.u.uCalm.value = U.uCalm.value;
     this.post.configure({ samples: s.blur > 0.01 ? q.samples : 1, msaa: q.msaa, bloom: s.bloom > 0.01 });
     this.parts.density = q.particles; this.env.floor.u.uGloss.value = q.reflect ? 1 : 0;
     this.reflect = this.portals.reflect = q.reflect; for (const m of mirrors) m.visible = q.reflect;
@@ -72,9 +72,11 @@ export class View {
   shake(a) { this.fx.trauma = Math.min(1, this.fx.trauma + a); }
   flash(c, a) { this.fx.flashC = c; this.fx.flash = Math.max(this.fx.flash, a); }
   shock(a = 1) { this.fx.shock = a; this.fx.shockR = 0; }
-  reset() { this.dead = false; this.ship.reset(); this.boss.off(); this.parts.clear(); Object.assign(this.fx, { hurt: 0, trauma: 0, chroma: 0 }); this.env.floor.u.uPB.value = -1; }
+  reset() { this.fireworks = 0; this.cine = null; this.cineFov = 0; U.uSmash.value.set(-1e9, -1e9); this.smashing = false; this.dead = false; this.ship.reset(); this.boss.off(); this.parts.clear(); Object.assign(this.fx, { hurt: 0, trauma: 0, chroma: 0 }); this.env.floor.u.uPB.value = -1; }
   on(e, sim) {
     const p = sim.p, P = this.parts, y = p.y + 0.5, f = this.fx, fxs = this.fxShape;
+    const CUT = { portal: ['intro', 2.0], bossIn: ['boss', 2.4], bossRage: ['rage', 1.3], bossDown: ['down', 1.9] }[e.type]; // camera moves for the big moments
+    if (CUT && this.cinema && !this.cine?.hold) this.cine = { k: CUT[0], t: 0, d: CUT[1], side: (this.cineN = (this.cineN || 0) + 1) % 2 ? 1 : -1 };
     switch (e.type) {
       case 'orb': {
         const c = e.prism ? [MAG, WHITE, VIO] : [CYAN, WHITE];
@@ -160,6 +162,7 @@ export class View {
     U.uSpeed.value = damp(U.uSpeed.value, spd, 6, raw);
     const flicker = sim.od > 0 && sim.od < 1.2 && !this.calm ? 0.82 + 0.18 * Math.sin(this.time * 15) : 1;
     U.uOD.value = od * flicker;
+    const sm = U.uSmash.value; if (sim.od > 0) { if (!this.smashing) { this.smashing = true; sm.x = sim.dist; } sm.y = sim.dist; } else this.smashing = false; // scenery in OVERDRIVE's path is smashed
     // Level heat: later levels bend harder, sway, and thump with the music. The road at the player stays level.
     const game0 = mode === 'game', heat = game0 ? sim.mode.heat || 0 : 0;
     this.hyper = damp(this.hyper || 0, game0 && sim.hyper ? 1 : 0, 4, raw); this.stretchK = damp(this.stretchK || 0, game0 && sim.stretch ? 1 : 0, 2, raw);
@@ -178,7 +181,8 @@ export class View {
     { // storms build over some levels (and now and then on an endless run); lightning lights everything up for an instant
       let st = 0; const m = sim.mode, d = sim.dist;
       if (game0 && m.length && STORM_LEVELS.has(m.level)) { const u = d / m.length; st = sm1((u - 0.25) / 0.2) * (1 - sm1((u - 0.86) / 0.09)); }
-      else if (game0 && !m.length && !m.id === 'attract') { const c = (d % 7000) / 7000; st = sm1((c - 0.55) / 0.1) * (1 - sm1((c - 0.85) / 0.1)); }
+      else if (game0 && !m.length && m.id !== 'attract') { const c = (d % 7000) / 7000; st = sm1((c - 0.55) / 0.1) * (1 - sm1((c - 0.85) / 0.1)); }
+      if (this.env.variant === 'storm') st = Math.max(st, 0.8); // a world's STORM version
       this.storm = damp(this.storm || 0, st, 1, raw);
       this.boltT = (this.boltT ?? 4) - raw; this.flashL = Math.max(0, (this.flashL || 0) - raw * 5);
       if (this.storm > 0.5 && this.boltT <= 0) { this.boltT = 2.5 + Math.random() * 4.5; this.flashL = 1; this.bolt = 0.6 + Math.random() * 0.4; this.flash(new THREE.Color(0.85, 0.9, 1), 0.45 * o.flash + 0.1); }
@@ -187,6 +191,7 @@ export class View {
       const tod = game0 && !m.length && m.id !== 'attract' ? ((d / 15000) % 1) * 3 : 0, i = Math.floor(tod), k = sm1(tod - i);
       const A = TOD[i % 3], B = TOD[(i + 1) % 3]; U.uGrade.value.set(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k);
       if (!game0 || m.length || m.id === 'attract') U.uGrade.value.set(1, 1, 1);
+      if (this.env.variant === 'night') U.uGrade.value.set(...TOD[1]); // a world's NIGHT version
     }
     U.uTwist.value.set(tw ? tw.a - sim.dist : 0, tw ? tw.b - sim.dist : 1, tw ? tw.turns * Math.PI * 2 : 0, heat * 0.0008 * Math.sin(this.time * 0.31) * Math.min(1, o.shake * 2 + 0.3));
     // terrain shifts: each world rolls in its own way; levels roll harder as they heat up, endless runs as they go on
@@ -195,7 +200,7 @@ export class View {
     if (this.ents.skinId !== this.env.id) this.ents.setSkin(this.env.id);
     U.uLevel.value = heat;
     this.ents.update(sim, this.time, mode === 'garage' ? this.cam.position : null); this.portals.update(mode === 'game' ? sim.portal : null, sim.dist, look, sim.portalSide);
-    this.ship.update(dt, sim, { time: this.time, visible: !this.dead, weather: WEATHER[this.env.id] || W0 }); this.ghost.update(game0 && this.ghostState ? this.ghostState : null, sim, this.time);
+    this.ship.vt = this.victory > 0 ? this.victory : 0; this.ship.update(dt, sim, { time: this.time, visible: !this.dead, weather: WEATHER[this.env.id] || W0 }); this.ghost.update(game0 && this.ghostState ? this.ghostState : null, sim, this.time);
     this.bossPos = this.boss.update(dt, sim, p); this.warp.update(dt, sim, this.ship.group, this.odStyle.pal);
 
     // continuous emission: slide sparks, overdrive embers
@@ -230,11 +235,42 @@ export class View {
     }
     this.ship.paint.uShow.value = g;
     pG.set(this.x * 0.78, 5.3 + this.y * 0.25 - (p.slide > 0 ? 0.35 : 0) - od * 0.35, 7.6 + pull + od * 0.5); lG.set(this.x * 0.6, 0.55 + this.y * 0.15, -14);
+    this.wallK = damp(this.wallK || 0, p.wall || 0, 5, raw); if (Math.abs(this.wallK) > 0.01) { const w = this.wallK, k = Math.abs(w); pG.x += (this.x - w * 2.4 - pG.x) * k; pG.y -= 1.6 * k; lG.x += (this.x - w * 1.6 - lG.x) * k; lG.y += 0.6 * k; } // a wall ride: the camera follows out to the wall and looks along it
     this.vic = damp(this.vic || 0, this.victory > 0 ? 1 : 0, 2.2, raw); if (this.victory > 0) this.victory += raw;
     if (this.vic > 0.01) { // the victory fly-by: the camera swings round from behind the craft to its nose
       const va = -0.5 + Math.min(this.victory || 3, 3) * 1.05, VR = 6.2 - Math.min(this.victory || 3, 3) * 0.5;
       this.gP.set(this.x + Math.sin(va) * VR, 1.1 + Math.sin(this.victory * 0.9) * 0.5, Math.cos(va) * VR); this.gL.set(this.x, 0.6, -0.4);
       pG.lerp(this.gP, this.vic); lG.lerp(this.gL, this.vic);
+    }
+    if (this.replayCam) { // the replay theatre's cameras
+      const rc = this.replayCam, sx = this.x, sy = this.y;
+      if (rc.mode === 'cinema') {
+        this.cine = null; rc.t += dt;
+        if (rc.t >= rc.cut) { rc.t = 0; rc.cut = 3 + Math.random() * 2.5; rc.shot = (rc.shot + 1 + Math.floor(Math.random() * 4)) % 6; rc.side = Math.random() < 0.5 ? -1 : 1; rc.tz = -48; }
+        if (rc.shot === 1) { pG.set(sx + 4.2 * rc.side, 0.7, 2.2); lG.set(sx, 0.8, -8); } // low, tracking alongside
+        else if (rc.shot === 2) { pG.set(sx + 0.9 * rc.side, 1.5, -8.5); lG.set(sx, 0.7, 0.5); } // ahead, looking back at the craft
+        else if (rc.shot === 3) { pG.set(sx, 15, 7); lG.set(sx, 0, -12); } // overhead
+        else if (rc.shot === 4) { rc.tz += sim.speed * dt; pG.set(8 * rc.side, 1.6, rc.tz); lG.set(sx, 0.6, 0); if (rc.tz > 7) rc.t = rc.cut; } // trackside: it waits by the road as the craft flies past
+        else if (rc.shot === 5) { pG.set(sx + Math.sin(rc.t * 0.6) * 6, 2.4, Math.cos(rc.t * 0.6) * 6); lG.set(sx, 0.7, 0); } // a slow orbit
+      } else if (rc.mode === 'free') {
+        this.cine = null; const R = rc.dist;
+        pG.set(sx + Math.sin(rc.yaw) * Math.cos(rc.pitch) * R, sy + 0.5 + Math.sin(rc.pitch) * R, Math.cos(rc.yaw) * Math.cos(rc.pitch) * R); lG.set(sx, sy + 0.5, 0);
+      }
+    }
+    if (this.season === 'newyear' && mode === 'menu' && this.fireworks <= 0) this.fireworks = 3; // New Year: fireworks over the menus
+    if (this.fireworks > 0) { // the circuit finale: fireworks over the road
+      this.fireworks -= raw; this.fwT = (this.fwT || 0) - raw;
+      if (this.fwT <= 0) { this.fwT = 0.22 + Math.random() * 0.25; const x = (Math.random() - 0.5) * 30, h = Math.random() * 6, cs = [[GOLD, WHITE], [MAG, VIO], [CYAN, WHITE], [new THREE.Color('#5dff8a'), GOLD]][Math.floor(Math.random() * 4)];
+        this.parts.burst(120, { x, y: 10 + h, z: -32 - Math.random() * 22, w: 1, h: 1, d: 1, speed: 17, life: 1.7, colors: cs, size: 1.15, shape: SHAPE.shard, gravity: -6, scroll: 0 }); this.pop = Math.max(-0.8, Math.min(0.8, x / 15)) || 0.01; }
+    }
+    if (this.cine) { // a camera move: eases in, holds, eases out, and always keeps the craft and the road in shot
+      const c = this.cine; c.t += raw; const u = c.t / c.d, ez = (x) => x * x * (3 - 2 * x), w = u < 0.3 ? ez(u / 0.3) : u > 0.7 ? ez(Math.max(0, (1 - u) / 0.3)) : 1, bp = this.boss.pos;
+      if (c.k === 'intro') { pG.x += c.side * 3.4 * w; pG.y += 6.2 * w; pG.z += 3.5 * w; lG.y += 1.2 * w; lG.z -= 60 * w; this.cineFov = 10 * w; } // a crane over the new world
+      else if (c.k === 'boss') { pG.y -= 1.4 * w; lG.lerp(bp, 0.42 * w); this.cineFov = 12 * w; } // look up at what is coming
+      else if (c.k === 'rage') { lG.lerp(bp, 0.5 * w); this.cineFov = -9 * w; } // a push in on the enraged boss
+      else if (c.k === 'down') { pG.y += 1.2 * w; lG.lerp(bp, 0.48 * w); this.cineFov = 6 * w; }
+      else if (c.k === 'circuit') { pG.x += Math.sin(c.t * 0.8) * 6 * w; pG.y += 2.5 * w; pG.z += 1.5 * w; lG.set(this.x, 1.2 + 3.2 * w, -18); this.cineFov = 16 * w; }
+      if (u >= 1) { this.cine = null; this.cineFov = 0; }
     }
     cam.position.lerpVectors(pM, pG, e); this.look.lerpVectors(lM, lG, e); cam.position.y -= (f.thump || 0) * 0.28 * o.shake * e; // a landing settles the camera
     const s = f.trauma * f.trauma * o.shake, t = this.time * 31, rum = (U.uSpeed.value * 0.012 + od * 0.03) * o.shake * e;
@@ -244,6 +280,7 @@ export class View {
     cam.rotateZ((-p.vx * 0.0024 + f.kick * 0.035 * o.shake) * e + Math.sin(t * 1.3) * 0.035 * s);
     const wide = Math.min(1, (this.w / this.h) / 1.6);
     cam.fov = (46 + (o.fov - 46) * e) - (46 - (this.gF || 46)) * g * (1 - e) + e * (U.uSpeed.value * 9 + od * 12 - f.punch * 4.5 * (f.punch > 0 ? 1 : 0.6)) + (1 - wide) * 14;
+    cam.fov += e * (this.cineFov || 0);
     cam.fov += e * (U.uBeat.value * heat * 3.2 + this.hyper * 9 + this.stretchK * 2);
     cam.fov = Math.max(30, Math.min(128, cam.fov));
     this.offset = (1 - e) * (this.w > 900 ? 0.17 + g * 0.07 : 0.05);

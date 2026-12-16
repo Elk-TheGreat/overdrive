@@ -125,6 +125,10 @@ export const CIRCUITS = [[0, 12], [12, 24], [24, 30], [30, 36]];
 export const SET_PIECES = [ // [event, first level it appears in (0-based)]
   ['rush', 0], ['boost', 1], ['surge', 2], ['corkscrew', 3], ['hyper', 6], ['bridge', 8], ['stampede', 9], ['blackout', 12], ['mirror', 16], ['flip', 20],
 ];
+// The secret course after circuit four, open once every level holds all three of its stars (on any difficulty):
+// four worlds, every hazard, and the OVERMIND, the mind behind every boss, for four waves.
+export const SECRET = LVR('OVERMIND', ['hexcore', 'storm', 'vapor', 'blackline'], 7200, 4400, ['gauntlet', 'needle', 'squeeze', 'crushers', 'drops', 'pits', 'popups', 'shifters', 'lasers', 'pendulums', 'rollers', 'movers', 'walls', 'trains'], 'The mind behind every boss', 10);
+export function secretMode(diff) { return { ...courseMode(SECRET, diff, 1, 31, { id: 'overmind', name: 'OVERMIND' }), final: true }; }
 export function levelMode(i, diff) {
   const e = i < 24 ? i : 23 + (Math.min(i, 30) - 23) * 0.4 + Math.max(0, i - 30) * 0.25; // the later circuits are wilder, not much faster
   return courseMode(LEVELS[i], diff, levelHeat(i), e, { id: 'level', name: `LEVEL ${i + 1}`, level: i });

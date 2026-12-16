@@ -1,4 +1,4 @@
-// The ten bosses: big faceted machines that hover over the road ahead, built from primitives like
+// The eleven bosses (the last one secret): big faceted machines that hover over the road ahead, built from primitives like
 // everything else. Each part is one mesh; the whole boss moves through shared uniforms.
 import * as THREE from 'three';
 import { U, addMesh, faceted, damp } from './shared.js';
@@ -75,6 +75,14 @@ const MODELS = [
     ...[-1, 0, 1].map((k) => P(geo.cyl(1.1, 1.1, 2.6, 8), [k * 3, 3.2 + (k ? 0 : 0.8), -5.5], [0, 0, k * 0.4], 2, 0.6, k ? 0 : 1, 90 + k + 0.15)),
     P(geo.cone(1.2, 7, 4), [0, -0.4, -10.5], [-Math.PI / 2, 0, 0], 0, 0, 0, [2, 0.5]),
   ] },
+  { tint: '#b46bff', glow: '#f4e8ff', parts: [ // THE OVERMIND: a great eye in a gyroscope of rings, a halo of shards and a crown
+    P(geo.ico(3.4, 1), [0, 0, 0], [0, 0, 0], 2, 0.3, 2), P(geo.ico(4.6, 0), [0, 0, -0.6], [0, 0, 0], 2, -0.2, 0),
+    P(geo.ring(6.6, 0.4), [0, 0, 0], [0, 0, 0], 1, 0.6, 1), P(geo.ring(8.6, 0.32), [0, 0, 0], [Math.PI / 2, 0, 0], 3, 0.45, 1), P(geo.ring(10.8, 0.26), [0, 0, 0], [0.6, 0.6, 0], 2, -0.35, 1),
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => P(geo.oct(1.1 + (k % 2) * 0.4), [Math.cos(k * 0.785) * 14, Math.sin(k * 0.785) * 8, -1], [0, 0, 0], 2, 1.2 + k * 0.1, k % 2 ? 1 : 0, 100 + k * 1.3 + 0.3)),
+    ...[-2, -1, 0, 1, 2].map((k) => P(geo.cone(0.9, 4 - Math.abs(k) * 0.8, 4), [k * 2.4, 6.4 - Math.abs(k) * 0.6, -1], [0, 0, -k * 0.22], 0, 0, 1)),
+    ...[-1, 1].map((s) => P(geo.box(9, 0.5, 3), [s * 9, -3.6, -2], [0, 0, s * 0.3])),
+    P(geo.cone(2, 6, 5), [0, -7.4, -1], [Math.PI, 0, 0], 2, 0.8, 0),
+  ] },
 ];
 
 const VS = /* glsl */ `
@@ -93,7 +101,7 @@ const VS = /* glsl */ `
     gl_Position = place(uBoss.xyz + q*2.1);
   }`;
 const FS = /* glsl */ `
-  uniform vec3 uTint, uGlow; uniform float uHit, uHP, uRage; varying vec3 vB, vN; varying float vLook;
+  uniform vec3 uTint, uGlow; uniform float uHit, uHP, uRage, uWeak; varying vec3 vB, vN; varying float vLook;
   void main(){
     vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.6+.03, vB); float e = 1.-min(l.x,min(l.y,l.z)), n = .5+.5*normalize(vN).y;
     vec3 c = vec3(.035,.03,.05)*(.6+n) + uTint*e*(.9 + uBeat*.4);
@@ -102,6 +110,8 @@ const FS = /* glsl */ `
     // phase two: the hull glows red-hot along its seams and every light burns red
     vec3 hot = vec3(1.,.16,.05), pulse = hot*(1.2 + .8*sin(uTime*11.));
     c = mix(c, c*.5 + pulse*(e*1.6 + (vLook > .5 ? 1.1 : .12)), uRage);
+    if(vLook > 1.5) c = mix(c, vec3(1.,.95,.9)*(2.2 + 1.6*sin(uTime*18.)), uWeak); // the weak spot is open: the eye burns white
+    c += vec3(1.,.3,.2)*uWeak*e*(.6 + .6*sin(uTime*18.));
     c += vec3(1.)*uHit*1.6;
     gl_FragColor = vec4(fog(c, 520.), 1.);
   }`;
@@ -109,7 +119,7 @@ const FS = /* glsl */ `
 export class Bosses {
   constructor(scene) {
     this.group = new THREE.Group(); scene.add(this.group);
-    this.u = { uBoss: { value: new THREE.Vector4(0, 40, -400, 0) }, uHit: { value: 0 }, uHP: { value: 1 }, uRage: { value: 0 }, uSpin: { value: 0 }, uTint: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() } };
+    this.u = { uBoss: { value: new THREE.Vector4(0, 40, -400, 0) }, uHit: { value: 0 }, uHP: { value: 1 }, uRage: { value: 0 }, uWeak: { value: 0 }, uSpin: { value: 0 }, uTint: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() } };
     this.models = MODELS.map((m) => {
       const g = new THREE.Group(); g.visible = false; this.group.add(g);
       for (const p of m.parts) {
@@ -143,7 +153,7 @@ export class Bosses {
     this.hit = Math.max(0, this.hit - dt * 5); this.beam = Math.max(0, this.beam - dt * 4);
     const u = this.u; u.uBoss.value.x = this.pos.x; u.uBoss.value.y = this.pos.y; u.uBoss.value.z = this.pos.z;
     if (this.state === 'in') u.uBoss.value.w = Math.sin(this.t * 0.9) * 0.12;
-    u.uHit.value = this.hit; u.uHP.value = b ? b.hp / b.max : 0;
+    u.uHit.value = this.hit; u.uHP.value = b ? b.hp / b.max : 0; u.uWeak.value = damp(u.uWeak.value, b && b.exposed != null && this.state === 'in' ? 1 : 0, 8, dt);
     this.bu.uP0.value.set(ship.x, ship.y + 0.4, -1); this.bu.uP1.value.copy(this.pos); this.bu.uOn.value = this.beam;
     return this.pos;
   }

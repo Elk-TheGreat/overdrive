@@ -7,7 +7,7 @@ export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 const SEGS = 20;
 // The reactor's energy gauge: twenty arc segments over a half dial that rises from the bottom edge.
 const arc = (i) => { const a0 = (180 + i * 9 + 0.9) * Math.PI / 180, a1 = a0 + 7.2 * Math.PI / 180, P = (a) => `${(60 + 50 * Math.cos(a)).toFixed(2)} ${(60 + 50 * Math.sin(a)).toFixed(2)}`; return `<path d="M${P(a0)}A50 50 0 0 1 ${P(a1)}"/>`; };
-const SHORT = { magnet: 'MAGNET', double: 'x2 SCORE', warp: 'WARP', barrier: 'BARRIER' };
+const SHORT = { magnet: 'MAGNET', double: 'x2 SCORE', warp: 'WARP', barrier: 'BARRIER', graze: 'GRAZE' };
 
 export class Hud {
   constructor(root) {
@@ -23,7 +23,7 @@ export class Hud {
         <div class="h-dial"><svg viewBox="0 0 120 62"><path class="h-spin" d="M21 60A39 39 0 0 1 99 60"/><path class="h-spin2" d="M27 60A33 33 0 0 1 93 60"/><g class="h-segs">${Array.from({ length: SEGS }, (_, i) => arc(i)).join('')}</g></svg>
           <b data-h="odv">0</b><span data-h="odl">OVERDRIVE</span></div>
         <div class="h-side"><span class="h-shield" data-h="shield"></span></div></div>
-      <div class="h-gate" data-h="gate"><div></div><div></div></div><div class="h-hint" data-h="hint"></div><div class="h-banner" data-h="banner"></div><div class="h-bossbar" data-h="bossbar"><b data-h="bossname"></b><i><s data-h="bosshp"></s></i></div><div class="h-pops" data-h="pops"></div><div class="h-toasts" data-h="toasts"></div><div class="h-frame"></div>`;
+      <button class="tbtn tpause" data-t="pause" aria-label="Pause"><i></i><i></i></button><button class="tbtn tod" data-t="od" aria-label="OVERDRIVE">OD</button><div class="h-gate" data-h="gate"><div></div><div></div></div><div class="h-hint" data-h="hint"></div><div class="h-banner" data-h="banner"></div><div class="h-bossbar" data-h="bossbar"><b data-h="bossname"></b><i><s data-h="bosshp"></s></i></div><div class="h-pops" data-h="pops"></div><div class="h-toasts" data-h="toasts"></div><div class="h-frame"></div>`;
     this.root = root; this.e = {}; this.c = {};
     root.querySelectorAll('[data-h]').forEach((n) => { this.e[n.dataset.h] = n; });
     this.segs = [...root.querySelectorAll('.h-segs path')]; this.chips = {};
@@ -52,19 +52,19 @@ export class Hud {
     const on = sim.od > 0, v = on ? sim.od / OD.time : sim.energy / 100, n = Math.ceil(v * SEGS - 0.001);
     if (this.c.seg !== n) { this.c.seg = n; this.segs.forEach((s, i) => s.classList.toggle('on', i < n)); }
     this.cls(this.root, 'od', on); this.cls(this.e.od, 'ready', !on && sim.energy >= 100); this.cls(this.root, 'odready', !on && sim.energy >= 100 && sim.alive); this.cls(this.root, 'practice', !!sim.practice); this.cls(this.e.od, 'ending', on && sim.od < 1.5);
-    this.txt('odl', on ? `LV${(sim.odTier || 0) + 1} OVERDRIVE` : sim.energy >= 100 ? 'PRESS E' : 'ENERGY'); this.txt('odv', on ? sim.od.toFixed(1) : String(Math.floor(sim.energy)));
+    this.txt('odl', on ? `LV${(sim.odTier || 0) + 1} OVERDRIVE` : sim.energy >= 100 ? (document.body.classList.contains('touch') ? 'TAP OD' : 'PRESS E') : 'ENERGY'); this.txt('odv', on ? sim.od.toFixed(1) : String(Math.floor(sim.energy)));
     this.powers(sim);
     this.txt('shield', !sim.mode.shield ? '' : sim.shield ? 'SHIELD UP' : sim.mode.regen ? `SHIELD ${Math.floor((sim.shieldT / sim.mode.regen) * 100)}%` : 'SHIELD LOST'); this.cls(this.e.shield, 'down', !!sim.mode.shield && !sim.shield);
     if (sim.mode.limit) { this.txt('time', sim.timeLeft.toFixed(sim.timeLeft < 10 ? 1 : 0)); this.cls(this.e.time, 'low', sim.timeLeft < 10); }
   }
   powers(sim) { // a chip per active power-up, with the time it has left
-    const live = Object.keys(sim.pw).filter((k) => sim.pw[k] > 0); if (sim.bubble) live.push('barrier');
+    const live = Object.keys(sim.pw).filter((k) => sim.pw[k] > 0); if (sim.bubble) live.push('barrier'); if (sim.graze > 0) live.push('graze'); // the graze meter rides along as a chip
     const P = this.e.pws;
     for (const k in this.chips) if (!live.includes(k)) { const c = this.chips[k].el; c.classList.add('gone'); setTimeout(() => c.remove(), 250); delete this.chips[k]; }
     for (const k of live) {
-      if (!this.chips[k]) { const el = document.createElement('div'); el.className = 'chip'; el.style.setProperty('--c', POWERS[k].tint); el.innerHTML = `<b>${SHORT[k]}</b><i><s></s></i>`; P.append(el); this.chips[k] = { el, bar: el.querySelector('s'), v: -1 }; }
-      const c = this.chips[k], v = k === 'barrier' ? 1 : Math.round((sim.pw[k] / POWERS[k].time) * 200) / 200;
-      if (c.v !== v) { c.v = v; c.bar.style.transform = `scaleX(${v})`; c.el.classList.toggle('low', k !== 'barrier' && sim.pw[k] < 1.8); }
+      if (!this.chips[k]) { const el = document.createElement('div'); el.className = 'chip'; el.style.setProperty('--c', k === 'graze' ? '#ffd45c' : POWERS[k].tint); el.innerHTML = `<b>${SHORT[k]}</b><i><s></s></i>`; P.append(el); this.chips[k] = { el, bar: el.querySelector('s'), v: -1 }; }
+      const c = this.chips[k], v = k === 'barrier' ? 1 : k === 'graze' ? Math.round(sim.graze) / 100 : Math.round((sim.pw[k] / POWERS[k].time) * 200) / 200;
+      if (c.v !== v) { c.v = v; c.bar.style.transform = `scaleX(${v})`; if (k === 'graze') { c.el.classList.toggle('full', sim.grazed); c.el.querySelector('b').textContent = sim.grazed ? 'GRAZE FULL' : 'GRAZE'; } else c.el.classList.toggle('low', k !== 'barrier' && sim.pw[k] < 1.8); }
     }
   }
   bump(k) { const n = this.e[k]; n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }

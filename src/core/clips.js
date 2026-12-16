@@ -26,7 +26,7 @@ export class Clips {
     this.type = pick(this.sound ? TYPES.sound : TYPES.quiet, this.noMp4);
     this.on = true; this.held = false; this.t = 0; this.next = 0; this.recs = [this.recorder(), null];
   }
-  end() { this.on = false; for (const r of this.recs) if (r) { r.dead = true; try { r.m.stop(); } catch { /* already stopped */ } } this.recs = []; }
+  end() { if (this.take) return; this.on = false; for (const r of this.recs) if (r) { r.dead = true; try { r.m.stop(); } catch { /* already stopped */ } } this.recs = []; }
   recorder() {
     const m = new MediaRecorder(this.stream, { mimeType: this.type || undefined, videoBitsPerSecond: 6e6 }), r = { m, parts: [], age: 0 };
     m.ondataavailable = (e) => { if (e.data.size) r.parts.push(e.data); }; m.start(1000); return r;
@@ -48,6 +48,13 @@ export class Clips {
     const g = this.g, s = this.src, k = Math.max(W / s.width, H / s.height), w = s.width * k, h = s.height * k;
     g.drawImage(s, (W - w) / 2, (H - h) / 2, w, h);
     g.font = '700 22px "Courier New", monospace'; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText('OVERDRIVE', W - 22, H - 20);
+  }
+  // A take: one recording from start to stop, for exporting a whole replay.
+  takeStart() { this.begin(); if (!this.on) return; this.take = this.recorder(); }
+  takeStop() {
+    const r = this.take; this.take = null; if (!r) return;
+    r.m.onstop = () => { const type = (this.type || 'video/webm').split(';')[0]; download(new Blob(r.parts, { type }), `overdrive-replay-${stamp()}.${type === 'video/mp4' ? 'mp4' : 'webm'}`); this.end(); };
+    try { r.m.requestData(); r.m.stop(); } catch { this.end(); }
   }
   get length() { const r = this.best(); return r ? Math.round(r.age) : 0; }
   best() { return this.recs.filter(Boolean).sort((a, b) => b.age - a.age).find((r) => r.age <= MAX + 1) || null; }

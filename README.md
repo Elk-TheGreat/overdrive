@@ -13,7 +13,7 @@ It opens the game fullscreen in its own window, using the Microsoft Edge engine 
 | Action | Keys | Mouse steering | Controller |
 | --- | --- | --- | --- |
 | Move | A / D or Left / Right (hold to keep moving) | Move the mouse | Left stick or d-pad |
-| Jump | Space, W or Up | Left click | A |
+| Jump (in the air, high up: air dash) | Space, W or Up | Left click | A |
 | Slide (in the air: slam down) | Left Shift, S or Down | Right click | B or LT |
 | OVERDRIVE | E or Enter | Middle click | X, Y, RB or RT |
 | Pause | Esc | Esc | Start |
@@ -51,6 +51,26 @@ Modes: **Levels** (see below), **Classic** (endless), **Time Attack** (75 second
 | Hard | Faster and denser from the start, no shield | Hits cost 8 seconds | ×1.4 |
 
 Each difficulty keeps its own best score. The Daily Challenge and Weekly Gauntlet have no difficulty, so it stays the same for everyone, and Zen has none because nothing can stop you.
+
+## Moves, bosses and new hazards
+
+- **Air dash.** Press jump again high in the air to hang and dart forward, once a jump.
+- **Grind rails.** A bright rail on posts runs above a line of barriers: land on it and ride it for score and energy.
+- **Wall-riding.** In a gravity flip, steer past the edge lane and ride the tunnel wall, where its own orbs hang. Steer back in to come down.
+- **Graze meter.** Near misses fill it. Full, it either takes your next hit or doubles your next OVERDRIVE.
+- **New hazards:** **rising walls** that come up out of the road, **trains** that run down a lane (it flashes red and the horn sounds first), paired **teleport gates** that throw you to another lane, and **magnet fields** that tug you sideways, never right before a hazard.
+- **Boss weak spots.** Collect all four cores of a wave and the boss's eye burns white: the next core is a critical hit.
+- **A secret final boss.** Earn every star on every level (each star on any difficulty) and a secret course opens after Circuit IV.
+
+## Your way to play
+
+- **Rebind keys and buttons** in Settings (two keys per action plus a controller button), or turn on **one-button assist**, where the autopilot steers and you only jump and slide.
+- **Audio cues** play a sound for each hazard coming, panned to its side: rising for jump, falling for slide, low for go around. **High contrast** dims the scenery so hazards stand out.
+- **Touch controls** on phones and tablets: swipe to steer, jump and slide, with buttons for OVERDRIVE and pause. The browser version can be **installed as an app** and runs offline.
+- **Player profiles**: up to six on one machine, each with its own saves, plus a shared local leaderboard.
+- **Mastery**: distance in a world unlocks its Night, Storm and Neon looks; distance in a craft unlocks decals, exhaust colours and victory poses.
+- **Seasonal touches** (can be switched off): pumpkin orbs at Halloween, snow in December, fireworks at New Year.
+- **Announcer and layered music**: a voice calls out the big moments, and the music adds layers as your multiplier climbs.
 
 ## Worlds and portals
 
@@ -133,6 +153,9 @@ Each solid hazard also wears a **topper** in its world's style, so you can tell 
 - **Photo mode.** Pause and pick **PHOTO MODE** (or press P while racing). Orbit the frozen scene with the mouse or WASD, zoom, tilt, change the lens, try seven filters (None, Noir, Sepia, Arctic, Vapor, Punch, 8-Bit) and press Enter to save a PNG.
 - **Course codes.** After a Remix or an endless run, **SHARE COURSE CODE** copies a short code (about 25 characters) that rebuilds the same course, worlds and difficulty on any copy of the game. A friend pastes it in **GHOSTS**, in the same box as ghost codes.
 - **Course editor.** **EDITOR** on the main menu: click the cells of a five-lane grid to place blocks, barriers, gates, pits and lasers, row by row, in a world and difficulty you pick. Rows with no way through turn red. **TEST DRIVE** runs it; **CHECK AND SHARE** has the autopilot drive it first and only gives you a code once it gets through clean.
+- **Replay theatre.** **WATCH** any saved ghost, or **WATCH REPLAY** after a run: pause, change speed, switch between cinema, chase and free cameras, and record the whole replay as a video.
+- **Tournaments.** Bundle up to five course codes into one tournament code; friends play the same courses in order for a combined score.
+- **Editor 2.0.** Up to four linked segments in different worlds, set-piece rows (blackout, mirror, flip, bridge, rush, boost), orbs, jump pads and power-ups, a course check, and course packs.
 - **Jukebox.** **JUKEBOX** on the main menu plays every world's song, with its boss mix, a play-all queue and a visualizer. Each track unlocks when you first reach its world.
 
 ## Upgrades

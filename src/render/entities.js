@@ -130,6 +130,12 @@ export const ORB_SHAPES = {
   cube: () => new THREE.BoxGeometry(0.5, 0.5, 0.5).rotateX(0.615).rotateZ(Math.PI / 4),
   halo: () => new THREE.TorusGeometry(0.34, 0.085, 4, 6),
   delta: () => new THREE.TetrahedronGeometry(0.5),
+  pumpkin: () => { // Halloween: a ribbed, squat pumpkin with a stem
+    const g = new THREE.SphereGeometry(0.38, 12, 8), p = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), k = 1 + 0.09 * Math.cos(a * 8); v.x *= k; v.z *= k; v.y *= 0.78; p.setXYZ(i, v.x, v.y, v.z); }
+    const stem = new THREE.CylinderGeometry(0.035, 0.05, 0.16, 5).translate(0, 0.33, 0);
+    return mergeGeometries([g.toNonIndexed(), stem.toNonIndexed()].map((x) => { x.deleteAttribute('uv'); return x; }));
+  },
   star: () => { // an icosahedron with a spike on every face
     const p = new THREE.IcosahedronGeometry(0.2, 0).attributes.position, v = [];
     for (let i = 0; i < p.count; i += 3) { const a = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k)), t = a[0].clone().add(a[1]).add(a[2]).normalize().multiplyScalar(0.52); for (let k = 0; k < 3; k++) v.push(...a[k], ...a[(k + 1) % 3], ...t); }
@@ -275,9 +281,10 @@ export class Entities {
       vs: /* glsl */ `attribute vec4 iPos, iLook; attribute vec3 bary; varying vec3 vB, vN; varying vec4 vL;
         void main(){ vB = bary; vL = iLook; float t = uTime*2.6 + iPos.w, c = cos(t), s = sin(t); mat2 m = mat2(c,s,-s,c);
           vec3 q = position*iLook.x; q.xz = m*q.xz; vN = normal; vN.xz = m*vN.xz; gl_Position = place(iPos.xyz + q); }`,
-      fs: /* glsl */ `varying vec3 vB, vN; varying vec4 vL;
+      uniforms: { uPump: this.pump = { value: 0 } },
+      fs: /* glsl */ `varying vec3 vB, vN; varying vec4 vL; uniform float uPump;
         void main(){ vec3 w = fwidth(vB), l = smoothstep(vec3(0.), w*1.6+.03, vB); float nr = near(35., 110.), e = mix(.35, 1.-min(l.x,min(l.y,l.z)), nr);
-          vec3 tint = vL.y > 1.5 ? vec3(1.,.70,.12) : mix(vec3(.06,.72,1.), vec3(1.,.14,.62), vL.y); tint = mix(tint, vec3(1.,.97,1.), uOD*.6);
+          vec3 tint = vL.y > 1.5 ? vec3(1.,.70,.12) : mix(vec3(.06,.72,1.), vec3(1.,.14,.62), vL.y); if(uPump > .5 && vL.y < 1.5) tint = mix(vec3(1.,.42,.04), vec3(1.,.2,.02), vL.y); tint = mix(tint, vec3(1.,.97,1.), uOD*.6);
           float f = mix(.75, .5+.5*normalize(vN).z, nr); vec3 c = tint*(.12 + f*f*.6) + mix(tint,vec3(1.),.25)*e*.6 + vec3(.12)*pow(max(f,0.),6.)*nr;
           gl_FragColor = vec4(fog(c*mix(.55, 1., near(60., 200.)), 290.), 1.); }`,
     });
@@ -290,6 +297,16 @@ export class Entities {
         void main(){ float r = length(vU); float a = exp(-r*r*5.)*.20*near(60., 200.);
           if(vL.y > .5){ float an = atan(vU.y,vU.x)+uTime*1.5; a += smoothstep(.07,.0,abs(r-.72))*step(.3,fract(an*.955))*1.1; }
           vec3 tint = vL.y > 1.5 ? vec3(1.,.72,.15) : mix(vec3(.1,.75,1.), vec3(1.,.2,.8), vL.y); gl_FragColor = vec4(tint*a*smoothstep(1.,.8,r)*exp(-vDepth*vDepth/62500.)*(1.+uOD*.5), 1.); }`,
+    }, { order: 5 });
+    // Rings of light: teleport gates (an entrance and its twin, one colour per pair) and magnet coils at the road's edge
+    this.ring = new Instances(new THREE.TorusGeometry(1, 0.07, 6, 32), { iPos: 4, iCol: 4 }, 48);
+    addMesh(scene, this.ring.geo, {
+      ...ADD, side: THREE.DoubleSide,
+      vs: /* glsl */ `attribute vec4 iPos, iCol; varying vec4 vC; varying vec3 vP;
+        void main(){ vC = iCol; vP = position; float s = iPos.w*(1. + .06*sin(uTime*7. + iCol.w*9.)); gl_Position = place(iPos.xyz + position*s); }`,
+      fs: /* glsl */ `varying vec4 vC; varying vec3 vP;
+        void main(){ float an = atan(vP.y, vP.x), run = .55 + .45*sin(an*6. - uTime*9.*sign(vC.w - .5));
+          gl_FragColor = vec4(vC.rgb*run*1.6*arrive()*(1. + uOD*.4), 1.); }`,
     }, { order: 5 });
     // Power-ups: a faceted emblem in the power's colour, inside a spinning cage of light
     this.pow = [...POWER_IDS, 'repair'].map((k) => {
@@ -358,8 +375,8 @@ export class Entities {
     if (!this.top) return; // swap the topper and footing shapes in place
     for (const [inst, g] of [[this.top, topperGeo(id)], [this.foot, footGeo(id)]]) { const geo = inst.geo; for (const a of ['position', 'normal', 'tone']) geo.setAttribute(a, g.attributes[a]); geo.index = null; geo.setDrawRange(0, g.attributes.position.count); }
   }
-  setOrb(id) {
-    const g = faceted((ORB_SHAPES[id] || ORB_SHAPES.orb)());
+  setOrb(id, season = null) {
+    const pump = season === 'halloween'; this.pump.value = pump ? 1 : 0; const g = faceted((pump ? ORB_SHAPES.pumpkin : ORB_SHAPES[id] || ORB_SHAPES.orb)());
     for (const k in this.core.geo.attributes) if (!this.core.a[k]) this.core.geo.deleteAttribute(k);
     for (const k in g.attributes) this.core.geo.setAttribute(k, g.attributes[k]);
     this.core.geo.setDrawRange(0, g.attributes.position.count);
@@ -371,12 +388,12 @@ export class Entities {
     const top = this.top;
     const foot = this.foot, L = sim.mode.length, gd = L ? L - sim.dist : 1e9;
     this.gate.visible = gd < 340 && gd > -25 && !lens; this.gateU.uGateZ.value = -gd;
-    for (const i of [solid, field, mover, mark, core, halo, ball, top, foot, this.cage, ...this.pow]) i.reset();
+    for (const i of [solid, field, mover, mark, core, halo, ball, top, foot, this.cage, this.ring, ...this.pow]) i.reset();
     const put = (inst, x, yy, z, w, a, b, c, kind) => { const i = inst.next(); if (i >= 0) { inst.set('iPos', i, x, yy, z, w); inst.set('iSize', i, a, b, c, kind); } };
     for (const o of sim.gen.obstacles) {
       if (o.dead) continue;
       const ds = o.s - sim.dist; if (ds > 335) break;
-      const z = o.roll ? -ds * (1 + o.roll) : -ds, x = obstacleX(o, ds); obstacleY(o, ds, y); // rollers are drawn twice as far out and close twice as fast
+      const z = o.roll && ds > 0 ? -ds * (1 + o.roll) : -ds, x = obstacleX(o, ds); obstacleY(o, ds, y); // rollers are drawn twice as far out and close twice as fast
       const w = o.hw * 2, h = y.y1 - y.y0; if (inLens(x, y.y0, z, o.hw, o.len)) continue;
       if (o.type === 'low' || o.type === 'high') {
         put(field, x, y.y0, z, 0, w, h, o.len, o.type === 'low' ? 3 : 4);
@@ -399,18 +416,37 @@ export class Entities {
         const lock = Math.min(1, Math.max(0, (o.settle1 * 2 - ds) / (o.settle1 * 0.35))), lr = Math.min(Math.max(ds, 0), 80);
         if (lr > 1 && lock > 0) put(mark, x, 0, -ds + lr / 2, lock, w * 1.02, 1, lr, 7); // the lane between you and it flashes red
         put(mark, x, 0, z - o.len / 2, 1, w * 1.3, 1, o.len + 3, 0);
+      } else if (o.type === 'train') { // a long carriage rushing down its lane, headlights first; its lane flashes until it arrives
+        put(solid, x, 0, z, 0, w * 0.96, 2.9, o.len, 2); put(solid, x, 2.9, z - 0.4, 0, w * 0.6, 0.25, o.len - 0.8, 1);
+        put(field, x - w * 0.28, 1.05, z + 0.05, 0, 0.42, 0.42, 0.1, 3); put(field, x + w * 0.28, 1.05, z + 0.05, 0, 0.42, 0.42, 0.1, 3);
+        const lr = Math.min(Math.max(ds, 0), 90); if (lr > 1) put(mark, x, 0, -ds + lr / 2, 0.55 + 0.45 * Math.sin(time * 16), w * 1.02, 1, lr, 7);
       } else if (o.type === 'pit') {
         put(solid, x, 0, z, 0, w, 0.05, o.len, 6);
         put(field, x, 0, z, 0, w, 0.42, 0.12, 3); put(field, x, 0, z - o.len + 0.12, 0, w, 0.7, 0.12, 3); // light curtains on both edges
         put(mark, x, 0, z - o.len / 2, 1, w * 1.1, 1, 5, 1);
       } else {
-        if (h > 0.02) put(solid, x, y.y0, z, 0, w, h, o.len, o.type === 'popup' || o.type === 'drop' ? 1 : o.type === 'wall' || o.type === 'crusher' ? 2 : 0);
+        if (h > 0.02) put(solid, x, y.y0, z, 0, w, h, o.len, o.type === 'popup' || o.type === 'drop' || o.type === 'riser' ? 1 : o.type === 'wall' || o.type === 'crusher' ? 2 : 0);
         if (h > 0.3 && y.y0 < 0.3 && o.type !== 'wall') { const i = foot.next(); if (i >= 0) { foot.set('iPos', i, x, 0, z - o.len / 2, 0); foot.set('iSize', i, w * 1.08, 1, o.len + 0.9, 0); } }
         if (h > 0.3 && o.type !== 'wall') { const i = top.next(), k = Math.min(w, 2.4) * 0.5; if (i >= 0) { top.set('iPos', i, x, y.y1 - 0.02, z - o.len / 2, 1); top.set('iSize', i, k * 1.9, k * 1.5, Math.min(k * 1.9, o.len * 1.1), 0); } }
         if (h > 0.4) put(mark, x, 0, z - o.len / 2, 1, 4.2, 1, o.len + 4.5, 0);
       }
       // Telegraph where a moving hazard will actually be.
-      if (o.type === 'mover' || o.type === 'popup' || o.type === 'crusher' || o.type === 'drop' || o.type === 'roller' || o.type === 'pendulum' || o.type === 'laser') { const len = Math.min(9, sim.speed * 0.14); put(mark, o.x, 0, z - o.len / 2, Math.min(1, Math.max(0, (o.settle1 * 1.5 - ds) / (o.settle1 * 0.4))), 2.0, 1, len, 5); }
+      if (o.type === 'riser' || o.type === 'mover' || o.type === 'popup' || o.type === 'crusher' || o.type === 'drop' || o.type === 'roller' || o.type === 'pendulum' || o.type === 'laser') { const len = Math.min(9, sim.speed * 0.14); put(mark, o.x, 0, z - o.len / 2, Math.min(1, Math.max(0, (o.settle1 * 1.5 - ds) / (o.settle1 * 0.4))), 2.0, 1, len, 5); }
+    }
+    const ring = (x, yy, z, size, c, dir) => { const i = this.ring.next(); if (i >= 0) { this.ring.set('iPos', i, x, yy, z, size); this.ring.set('iCol', i, c[0], c[1], c[2], dir); } };
+    for (const r of sim.gen.rails) { // grind rails: a bright bar on posts down one lane
+      const a = r.s - sim.dist, b = r.end - sim.dist; if (a > 300) break; if (b < -6) continue; const z0 = -Math.max(a, -6), len = Math.min(b, 300) - Math.max(a, -6);
+      put(solid, r.x, r.y - 0.16, z0, 0, 0.2, 0.12, len, 1); put(field, r.x, r.y - 0.1, z0, 0, 0.26, 0.05, len, 3);
+      for (let s = Math.ceil((sim.dist + Math.max(a, -6)) / 7) * 7; s < r.end && s < sim.dist + 300; s += 7) put(solid, r.x, 0, -(s - sim.dist), 0, 0.09, r.y - 0.16, 0.09, 2);
+    }
+    for (const t of sim.gen.teles) { // the entrance in your lane, its twin over the exit lane, joined by colour
+      const ds = t.s - sim.dist; if (ds > 300) break; if (ds < -6) continue; const h = (t.id * 0.37) % 1, c = [0.5 + 0.5 * Math.cos(6.283 * h), 0.5 + 0.5 * Math.cos(6.283 * (h + 0.33)), 0.5 + 0.5 * Math.cos(6.283 * (h + 0.67))];
+      ring(laneX(t.from), 1.25, -ds, 1.05, c, 1); ring(laneX(t.from), 1.25, -ds, 0.7, c, 0); ring(laneX(t.to), 1.25, -ds, 1.05, c, 0);
+      put(mark, laneX(t.from), 0, -ds + 2, 1, 2.2, 1, 6, 6); put(mark, laneX(t.to), 0, -ds - 3, 1, 2.2, 1, 6, 6);
+    }
+    for (const ph of sim.gen.phrases) { // magnet fields: coils down the side that pulls
+      const zn = ph.zone; if (!zn || zn.kind !== 'magnet' || !zn.side) continue; const a = zn.a - sim.dist, b = (zn.b || zn.a + 400) - sim.dist; if (a > 300) break; if (b < -10) continue;
+      for (let s = Math.ceil((sim.dist + Math.max(a, -8)) / 14) * 14; s < sim.dist + Math.min(b, 300); s += 14) ring(zn.side * 6.4, 1.8, -(s - sim.dist), 1.6, [0.3, 0.6, 1], zn.side > 0 ? 1 : 0);
     }
     for (const b of sim.gen.pads) { const ds = b.s - sim.dist; if (ds > 300) break; if (ds > -4) put(mark, b.x, 0, -ds + 1.6, b.got ? 0.25 : 1, 2.4, 1, 3.2, 6); }
     for (const o of sim.gen.orbs) {
@@ -418,7 +454,7 @@ export class Entities {
       const ds = o.s - sim.dist; if (ds > 300) break; if (inLens(o.px, o.py - 0.4, -ds, 0.4, 0.4)) continue;
       const i = core.next(); if (i < 0) break; halo.next();
       const s = (o.prism ? 1.9 : 1) * Math.min(1, (300 - ds) / 40), bob = o.prism ? Math.sin(time * 3 + o.id) * 0.12 : 0;
-      const big = o.strike ? 1.7 : o.triple ? 1.3 : 1, look = o.strike || o.triple ? 2 : o.prism ? 1 : 0; // triple orbs in a risk lane burn gold
+      const open = o.weak && sim.boss?.exposed === o.wave, big = o.weak ? (open ? 2.6 + Math.sin(time * 14) * 0.3 : 1) : o.strike ? 1.7 : o.triple ? 1.3 : 1, look = open || (o.strike && !o.weak) || o.triple ? 2 : o.prism ? 1 : 0; // triple orbs in a risk lane burn gold; a weak spot burns big only while it is open
       core.set('iPos', i, o.px, o.py + bob, -ds, o.id * 0.35); core.set('iLook', i, s * big, look, 0, 0);
       halo.set('iPos', i, o.px, o.py + bob, -ds, 0); halo.set('iLook', i, s * big, look, 0, 0);
     }
@@ -441,6 +477,6 @@ export class Entities {
       const q = ph.risk; if (!q) continue; if (q.a - sim.dist > 330) break; if (q.b < sim.dist - 4) continue;
       const a = Math.max(q.a, sim.dist - 3), len = q.b - a; if (len > 1) put(mark, laneX(q.lane), 0, -((a + q.b) / 2 - sim.dist), 1, 2.1, 1, len, 8);
     }
-    for (const i of [solid, field, mover, mark, core, halo, ball, top, this.foot, this.cage, ...this.pow]) i.commit();
+    for (const i of [solid, field, mover, mark, core, halo, ball, top, this.foot, this.cage, this.ring, ...this.pow]) i.commit();
   }
 }

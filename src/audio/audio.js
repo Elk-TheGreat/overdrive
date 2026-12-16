@@ -1,6 +1,7 @@
 // Audio front end: buses, sound effects and the engine hum. Effects are tuned to the current song's key.
 import { buildSamples, reverbIR, mtof } from './synth.js';
 import { Music } from './music.js';
+import { LINES, speak } from './voice.js';
 
 const jitter = (a) => 1 + (Math.random() * 2 - 1) * a;
 
@@ -32,6 +33,12 @@ export class Audio {
     this.wind = g(0, this.sfxBus); this.windF = ctx.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.Q.value = 0.7; this.windF.frequency.value = 700; this.windF.connect(this.wind);
     const n = ctx.createBufferSource(); n.buffer = this.S.noise; n.loop = true; n.connect(this.windF); n.start();
     this.last = {};
+    // Announcer: a cleaned-up voice with a short arcade slapback, rendered a line at a time after start-up.
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 140; this.voiceIn = hp;
+    const pres = ctx.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 2600; pres.gain.value = 4; hp.connect(pres);
+    this.voiceBus = g(0.95, this.master); pres.connect(this.voiceBus);
+    const dl = ctx.createDelay(0.5); dl.delayTime.value = 0.105; const fb = g(0.22, dl); pres.connect(dl); dl.connect(fb); dl.connect(g(0.32, this.voiceBus)); pres.connect(g(0.25, rev));
+    this.V = {}; const keys = Object.keys(LINES), next = () => { const k = keys.shift(); if (!k) return; const d = speak(LINES[k], ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.getChannelData(0).set(d); this.V[k] = b; setTimeout(next, 30); }; setTimeout(next, 400);
     this.setVolumes(this.vol);
   }
   setVolumes(v) {
@@ -69,6 +76,12 @@ export class Audio {
   duckMusic(to, hold, back = 0.25) { const g = this.music.out.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.015); g.setTargetAtTime(1, t + hold, back); }
 
   // ---- game events
+  say(line, { force = false } = {}) { // one line at a time; an important one cuts in
+    if (!this.ctx || this.voiceOff || !this.V[line]) return;
+    const t = this.ctx.currentTime; if (!force && t < (this.talkUntil || 0)) return;
+    this.talking?.stop(); const s = this.ctx.createBufferSource(); s.buffer = this.V[line]; s.connect(this.voiceIn); s.start(t + 0.02); this.talking = s;
+    this.talkUntil = t + s.buffer.duration + 0.25; this.duckMusic(0.55, s.buffer.duration * 0.8, 0.3);
+  }
   orb(streak, prism, pan) {
     if (prism) { [0, 7, 12, 19, 24].forEach((n, i) => this.note(this.root + n, 0.15, 0.5, { type: 'triangle', when: i * 0.045, pan: pan * 0.5 })); this.hit('glass', 0.16, { rate: 1.3 }); return; }
     if (this.limit('orb', 34)) return;
@@ -102,6 +115,10 @@ export class Audio {
   odend() { this.note(this.root + 12, 0.14, 0.6, { type: 'sawtooth', to: this.root - 24 }); this.hit('whoosh', 0.5, { rate: 0.55 }); }
   ready_() { [0, 7, 12].forEach((n, i) => this.note(this.root + 12 + n, 0.15, 0.4, { type: 'square', when: i * 0.07 })); this.hit('riser', 0.28, { rate: 2 }); }
   smash(n, pan) { if (this.limit('smash', 40)) return; this.hit('crunch', 0.75, { rate: jitter(0.12), pan }); this.hit('glass', 0.4, { rate: jitter(0.2), pan }); this.note(this.root - 24 + this.penta[n % 5], 0.22, 0.2, { type: 'triangle' }); }
+  horn(pan) { // a train: a two-tone horn that bends down as it rushes past
+    if (!this.ready) return; const r = this.root - 12;
+    for (const [m, t] of [[r + 4, 0], [r + 7, 0], [r + 4, 0.34], [r + 7, 0.34]]) this.note(m, 0.07, 0.3, { type: 'sawtooth', when: t, pan, to: m - 2, det: 7 });
+  }
   warn(type, pan) { // movers chirp, pop-ups knock, shifting gates slide
     if (this.limit('warn', 110)) return;
     if (type === 'mover') { this.note(this.root + 18, 0.12, 0.07, { type: 'square', pan }); this.note(this.root + 24, 0.12, 0.07, { type: 'square', pan, when: 0.09 }); }
@@ -137,9 +154,9 @@ export class Audio {
   launch() { this.hit('impact', 0.8); this.hit('whoosh', 0.7, { rate: 0.7 }); this.hit('crash', 0.3); }
 
   // ---- continuous
-  update({ running, speed, od, intensity }) {
+  update({ running, speed, od, intensity, layer = 8 }) {
     if (!this.ctx) return;
-    this.music.set(intensity, od, speed); this.music.tick();
+    this.music.set(intensity, od, speed, layer); this.music.tick();
     const t = this.ctx.currentTime, on = running ? 1 : 0;
     this.eng.gain.setTargetAtTime(on * (0.05 + od * 0.03), t, 0.1); this.engF.frequency.setTargetAtTime(170 + speed * 340 + od * 600, t, 0.1);
     for (const o of this.engO) o.frequency.setTargetAtTime(40 + speed * 42 + od * 26, t, 0.1);

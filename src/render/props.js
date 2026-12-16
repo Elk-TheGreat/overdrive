@@ -38,20 +38,31 @@ export class Props {
       });
       inst.n = l.length; inst.commit();
       addMesh(parent, inst.geo, {
-        uniforms: { uLoop: { value: loop }, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb }, side: k === 'frond' ? THREE.DoubleSide : THREE.FrontSide, vs: VS, fs: FS,
+        uniforms: { uLoop: { value: loop }, uSmash: U.uSmash, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb }, side: k === 'frond' ? THREE.DoubleSide : THREE.FrontSide, vs: VS, fs: FS,
       }, { reflect: false, order: 1 });
     }
   }
 }
 
 const VS = /* glsl */ `
-  attribute vec4 iPos, iSize, iCol, iMove; attribute float iPh; uniform float uLoop; varying vec3 vN, vL; varying vec4 vC; varying float vSt;
+  attribute vec4 iPos, iSize, iCol, iMove; attribute float iPh; uniform float uLoop; uniform vec2 uSmash; varying vec3 vN, vL; varying vec4 vC; varying float vSt;
   void main(){
     float z = mod(iPos.z + uDist, uLoop) - uLoop + 40., ph = iPh;
     vec3 q = position*iSize.xyz, n = normal/iSize.xyz; float c = cos(iMove.w), s = sin(iMove.w); mat2 t = mat2(c,s,-s,c); q.xy = t*q.xy; n.xy = t*n.xy;
     float a = iPos.w + uTime*iMove.y; c = cos(a); s = sin(a); mat2 y = mat2(c,s,-s,c); q.xz = y*q.xz; n.xz = y*n.xz;
     float lift = q.y*q.y/max(iSize.y*iSize.y, 1.); q.x += sin(uTime*1.3 + ph)*iMove.x*min(lift, 1.5); q.y += sin(uTime*.9 + ph)*iMove.z;
-    vN = n; vL = position; vC = iCol; vSt = iSize.w; gl_Position = place(vec3(iPos.xy, z) + q);
+    // OVERDRIVE smashes the scenery near the road: a prop whose last pass of the shock front (28 m ahead of the
+    // craft) fell inside the run of road driven in OVERDRIVE (uSmash) is flung up and out, tumbling, then gone.
+    // It stands again the next time the scenery loops round.
+    vec3 off = vec3(0.);
+    float pass = uDist - mod(uDist - (uLoop - 68. - iPos.z), uLoop);
+    if (abs(iPos.x) < 21. && iSize.y < 9. && pass >= uSmash.x && pass <= uSmash.y) {
+      float e = uDist - pass, sd = sign(iPos.x + .001), spin = e*(.05 + .03*hash(ph));
+      c = cos(spin); s = sin(spin); mat2 r = mat2(c,s,-s,c); q.yz = r*q.yz; n.yz = r*n.yz; q.xy = r*q.xy; n.xy = r*n.xy;
+      off = vec3(sd*e*(.35 + .25*hash(ph + 3.)), e*.6 - e*e*.0045, -e*.25);
+      q *= 1. - smoothstep(70., 120., e);
+    }
+    vN = n; vL = position; vC = iCol; vSt = iSize.w; gl_Position = place(vec3(iPos.xy, z) + q + off);
   }`;
 const FS = /* glsl */ `
   varying vec3 vN, vL; varying vec4 vC; varying float vSt; uniform vec3 uSun, uSunC, uAmb;

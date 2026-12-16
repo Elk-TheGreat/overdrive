@@ -6,7 +6,7 @@ export const U = {
   uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() },
   uFog: { value: new THREE.Color() },
   uOD: { value: 0 }, uSpeed: { value: 0 }, uTwist: { value: new THREE.Vector4(0, 1, 0, 0) }, uHill: { value: 0 }, uFlip: { value: 0 }, uDark: { value: 0 }, uGloom: { value: 0 }, uGrade: { value: new THREE.Vector3(1, 1, 1) }, uBridge: { value: new THREE.Vector2(-1, -1) }, uLevel: { value: 0 }, uBeat: { value: 0 }, uWarn: { value: 0 }, uCalm: { value: 0 }, uCB: { value: 0 },
-  uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
+  uSmash: { value: new THREE.Vector2(-1e9, -1e9) }, uHC: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
 };
 
 export const COMMON = /* glsl */ `
@@ -41,7 +41,7 @@ const VERT = /* glsl */ `
   }
 `;
 const FRAG = /* glsl */ `
-  uniform float uMirror, uDark, uLit, uGloom; uniform vec3 uGrade; varying float vDepth;
+  uniform float uMirror, uDark, uLit, uGloom, uHC; uniform vec3 uGrade; varying float vDepth;
   // Fine detail becomes flicker once it is smaller than a pixel, so patterns settle to a flat tone with distance.
   float near(float a, float b){ return smoothstep(b, a, vDepth); }
   // New hazards and orbs melt in out of the haze instead of popping.
@@ -51,7 +51,10 @@ const FRAG = /* glsl */ `
     if(uMirror < 0.) c *= .42;
     float dk = (1. - uDark*(1. - uLit)*.94)*(1. - uGloom*(.62 - uLit*.3)); // BLACKOUT: the world goes dark; hazards, orbs and craft keep their light. A storm dims it all
     vec3 g = mix(uGrade, vec3(1.), uLit*.6); // time of day
-    return mix(uFog*g*(1. - uDark*.9)*(1. - uGloom*.6), c*dk*g, f);
+    if(uHC > 0.){ // HIGH CONTRAST: scenery fades to a dim grey; hazards, orbs and craft stay at full colour and a little brighter
+      c = mix(c, vec3(dot(c, vec3(.3,.59,.11)))*.3, uHC*(1. - uLit)); c *= 1. + uHC*uLit*.3;
+    }
+    return mix(uFog*g*(1. - uDark*.9)*(1. - uGloom*.6)*(1. - uHC*.6*(1. - uLit)), c*dk*g, f);
   }
 `;
 

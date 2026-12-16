@@ -28,7 +28,7 @@ export const WORLDS = Object.fromEntries([
 export const WORLD_IDS = Object.keys(WORLDS);
 
 // A pair of portals roughly every 45 seconds of Classic racing; the road around them is kept clear of hazards.
-export const PORTAL = { secs: 45, before: 60, after: 0.75 }; // after: seconds of clear road
+export const PORTAL = { secs: 45, before: 60, after: 2.1 }; // after: seconds of clear road (room for the world fly-over)
 const AT = [];
 { let s = 0, t = 0; for (let n = 1; n <= 300; n++) { while (t < n * PORTAL.secs) { s += baseSpeed(MODES.classic, s) * 0.05; t += 0.05; } AT.push(Math.round(s)); } }
 export const portalAt = (n) => AT[Math.min(n, AT.length) - 1];

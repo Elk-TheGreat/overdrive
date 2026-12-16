@@ -1,10 +1,10 @@
 // Headless checks: every course must be survivable, deterministic and sensibly balanced.
 import assert from 'node:assert';
-import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS, applyUpgrades, OD_TIERS, withDiff, bestKey, fluxFor } from '../src/core/config.js';
+import { MODES, DAILY_MODS , LEVELS, DIFF_ORDER, levelMode, levelSeed, STAR_ORBS, applyUpgrades, OD_TIERS, withDiff, bestKey, fluxFor, secretMode, SECRET } from '../src/core/config.js';
 import { Sim } from '../src/game/sim.js';
 import { Bot } from '../src/game/bot.js';
 import { RNG } from '../src/core/rng.js';
-import { Generator, BOSSES, POWER_IDS } from '../src/game/generator.js';
+import { Generator, BOSSES, BOSS_COUNT, POWER_IDS } from '../src/game/generator.js';
 import { Deck, portalAt } from '../src/game/worlds.js';
 
 function run(mode, seed, secs, botOpts = {}, dt = 1 / 60) {
@@ -132,7 +132,7 @@ console.log('ALL PASSED');
   { const tally = { in: 0, down: 0, kinds: new Set() };
     for (let seed = 1; seed <= 12; seed++) { const { ev, sim } = run(MODES.classic, seed, 240); tally.in += ev.bossIn || 0; tally.down += ev.bossDown || 0; }
     for (let seed = 1; seed <= 24; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(30000); for (const p of s.gen.phrases) if (p.boss) tally.kinds.add(p.boss.kind); }
-    assert.ok(tally.in >= 12, `bosses appeared ${tally.in} times in 12 four-minute runs`); assert.equal(tally.down, tally.in, 'a clean pilot should bring every boss down'); assert.equal(tally.kinds.size, BOSSES.length);
+    assert.ok(tally.in >= 12, `bosses appeared ${tally.in} times in 12 four-minute runs`); assert.equal(tally.down, tally.in, 'a clean pilot should bring every boss down'); assert.equal(tally.kinds.size, BOSS_COUNT);
     // power-ups: every kind turns up, the same layout with or without them, and the Barrier takes a hit
     const pk = {}; let got = 0; for (let seed = 1; seed <= 12; seed++) { const s = new Sim({ ...MODES.classic }, seed); s.gen.ensure(8000); for (const w of s.gen.pows) pk[w.kind] = (pk[w.kind] || 0) + 1; got += run(MODES.classic, seed, 90).ev.power || 0; }
     assert.equal(Object.keys(pk).length, POWER_IDS.length, 'every power-up kind appears'); assert.ok(got >= 12, `a clean pilot collected only ${got} power-ups in 12 runs`);
@@ -235,10 +235,55 @@ console.log('ALL PASSED');
   }
   const rows = ['BB.BB', '.LLL.', 'B...B', 'HHHHH', 'BBB.B', 'GG.GG', 'ZZZZZ', 'B.BBB'];
   assert.ok(C.checkRows(rows).ok && !C.checkRows(['BBBBB', ...rows]).ok);
-  assert.ok(C.verify(rows, 'coast', 'hard').ok, 'an editor course drives clean');
-  for (const c of [{ kind: 'custom', world: 'coast', diff: 'hard', rows }, { kind: 'remix', rank: 3, seed: 99, diff: 'easy', worlds: ['coast', 'frost', 'candy'] }, { kind: 'endless', id: 'classic', diff: 'medium', seed: 5, world: 'reef' }])
+  assert.ok(C.verify([{ world: 'coast', rows }], 'hard').ok, 'an editor course drives clean');
+  { // Editor 2.0: pickups, road-event rows and linked segments, each segment in its own world behind a portal
+    const segs = [{ world: 'coast', rows: ['BB.BB', '.NNN.', 'B.A.B', '11111', 'HHQHH', 'BBB.B'] }, { world: 'frost', rows: ['GG.GG', '33333', 'ZZZZZ', 'B.BBB', 'L.N.L'] }, { world: 'candy', rows: ['.LLL.', '55555', 'BB.BB'] }];
+    assert.ok(C.checkSegs(segs).ok, 'segments pass the check'); const v = C.verify(segs, 'medium'); assert.ok(v.ok, `a linked course drives clean (${v.hits} hits)`);
+    const m = C.customMode(segs, 'medium'); assert.equal(m.legs.length, 2); assert.deepEqual(m.route, ['coast', 'frost', 'candy']);
+    const s = new Sim(m, 7, 'coast'); const b = new Bot(); const seen = new Set(), ev = new Set(); let pads = 0, pows = 0;
+    while (s.alive && !s.over && s.time < 300) { b.update(s); s.update(1 / 60); seen.add(s.world); for (const e of s.events) if (e.type === 'event') ev.add(e.name); s.events.length = 0; }
+    pads = s.gen.pads.length + (s.stats.pads || 0); pows = s.gen.pows.length;
+    assert.ok(s.finished && seen.size === 3, `the course runs through all three worlds (${[...seen]})`); assert.ok(ev.has('blackout') && ev.has('flip'), `event rows play their events (${[...ev]})`);
+    const T = await import('../src/game/tournament.js'), list = [{ kind: 'custom', diff: 'medium', segs }, { kind: 'endless', id: 'time', diff: 'hard', seed: 9, world: 'reef' }];
+    assert.deepEqual(T.decodeTour(T.encodeTour(list)), list, 'tournament codes round-trip'); assert.equal(T.randomTour(4, ['coast', 'frost'], 'easy').length, 5);
+    assert.deepEqual(C.decodeCourse('ODC1-X-1-m-' + rows.map((r) => r.replace(/\./g, 'o')).join('')).segs[0].rows, rows, 'old one-world codes still load');
+  }
+  for (const c of [{ kind: 'custom', diff: 'hard', segs: [{ world: 'coast', rows }] }, { kind: 'remix', rank: 3, seed: 99, diff: 'easy', worlds: ['coast', 'frost', 'candy'] }, { kind: 'endless', id: 'classic', diff: 'medium', seed: 5, world: 'reef' }])
     assert.deepEqual(C.decodeCourse(C.encodeCourse(c)), c);
   assert.throws(() => C.decodeCourse('ODC1-X-1-m-BBBBBooooo'));
   console.log(`twists: 16 endless runs clean through ${JSON.stringify(zones)}; ${risks} risk lanes, ${combos} combos cleared, ${rages} bosses enraged; course codes round-trip`);
+}
+{ // the new hazards: rising walls, trains, teleport gates and magnet fields, forced into endless runs; the autopilot stays clean
+  const { withDiff } = await import('../src/core/config.js'); let runs = 0, tp = 0, tug = 0;
+  for (const ph of ['walls', 'trains', 'teleports', 'magnet']) for (const diff of ['easy', 'medium', 'hard']) for (let seed = 1; seed <= 3; seed++) {
+    const s = new Sim(withDiff({ ...MODES.classic }, diff), seed * 77), b = new Bot(), g = s.gen; let hits = 0, k = 0;
+    const orig = g.nextPhrase.bind(g); g.nextPhrase = function () { if (this.prev.end < 150 || k++ % 2) return orig(); this.begin(ph, ph === 'magnet' ? 'magnet' : null); this[ph](4); this.end(); };
+    while (s.alive && s.dist < 4000 && s.time < 400) { b.update(s); s.update(1 / 60); for (const e of s.events) { if (e.type === 'hit' || e.type === 'death') hits++; if (e.type === 'teleport') tp++; if (e.type === 'tug') tug++; } s.events.length = 0; }
+    assert.equal(hits, 0, `${ph} ${diff} seed ${seed}: the autopilot was hit`); runs++;
+  }
+  assert.ok(tp > 20 && tug > 10, `teleports (${tp}) and magnet tugs (${tug}) happen`);
+  console.log(`new hazards: ${runs} forced runs clean; ${tp} teleports, ${tug} magnet tugs`);
+}
+{ // new moves: grind rails, wall-riding, the air dash and the graze meter; boss weak spots and the secret final boss
+  for (const diff of ['easy', 'medium', 'hard']) { const s = new Sim(withDiff({ ...MODES.classic }, diff), 31), b = new Bot(), g = s.gen; let hits = 0, gr = 0, k = 0;
+    const o = g.nextPhrase.bind(g); g.nextPhrase = function () { if (this.prev.end < 150 || k++ % 2) return o(); this.begin('grinds'); this.grinds(4); this.end(); };
+    while (s.alive && s.dist < 3000) { b.update(s); s.update(1 / 60); for (const e of s.events) { if (e.type === 'hit' || e.type === 'death') hits++; if (e.type === 'grind') gr++; } s.events.length = 0; }
+    assert.ok(hits === 0 && gr > 5, `grind rails drive clean and get ridden on ${diff} (${hits} hits, ${gr} grinds)`); }
+  { const s = new Sim({ ...MODES.classic }, 8), g = s.gen; let k = 0, on = 0;
+    const o = g.nextPhrase.bind(g); g.nextPhrase = function () { if (this.prev.end < 150 || k++ % 2) return o(); this.begin('flip', 'flip'); this.flip(); this.end(); };
+    s.grace = 1e9; while (s.alive && s.dist < 2000) { if (s.zone === 'flip') for (let i = 0; i < 5; i++) s.move(1); s.update(1 / 60); for (const e of s.events) if (e.type === 'wall' && e.on) on++; s.events.length = 0; }
+    assert.ok(on > 0 && s.stats.wallRide > 3, `the flip tunnel's wall can be ridden (${s.stats.wallRide.toFixed(1)} s)`); }
+  { const s = new Sim({ ...MODES.classic }, 3); s.jump(true); for (let i = 0; i < 20; i++) s.update(1 / 60); s.jump(true); assert.equal(s.stats.dashes, 1, 'one air dash per jump');
+    s.addGraze(100); assert.ok(s.grazed, 'a full graze meter'); s.energy = 100; s.overdrive(); assert.ok(!s.grazed, 'OVERDRIVE spends it'); }
+  let crit = 0, down = 0;
+  for (const kind of [0, 4, 10]) for (const diff of ['easy', 'hard']) { const s = new Sim(withDiff({ ...MODES.classic }, diff), 40 + kind), b = new Bot(), g = s.gen; let k = 0, hits = 0;
+    const o = g.nextPhrase.bind(g); g.nextPhrase = function () { if (this.prev.end < 150 || k++ % 2) return o(); this.fight(kind); };
+    while (s.alive && s.dist < 3600) { b.update(s); s.update(1 / 60); for (const e of s.events) { if (e.type === 'hit' || e.type === 'death') hits++; if (e.type === 'critical') crit++; if (e.type === 'bossDown') down++; } s.events.length = 0; }
+    assert.equal(hits, 0, `boss ${kind} on ${diff} drives clean`); }
+  assert.ok(crit >= 6 && down >= 6, `weak spots open and land (${crit} criticals, ${down} bosses down)`);
+  { const m = secretMode('medium'), s = new Sim(m, 31337, SECRET.world), b = new Bot(); let hits = 0;
+    while (s.alive && !s.finished && s.time < 400) { b.update(s); s.update(1 / 60); for (const e of s.events) if (e.type === 'hit' || e.type === 'death') hits++; s.events.length = 0; }
+    const f = s.gen.phrases.find((p) => p.boss) || null; assert.ok(s.finished && hits === 0 && (s.stats.bossKinds || []).includes(10), `the OVERMIND course is clean and winnable (${hits} hits, kinds ${s.stats.bossKinds})`); }
+  console.log(`moves and bosses: rails, wall-ride, dash, graze, ${crit} criticals, the OVERMIND falls`);
 }
 console.log('ALL PASSED (with levels)');

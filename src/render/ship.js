@@ -117,7 +117,7 @@ export class Ship {
   constructor(scene) {
     this.group = { x: 0, y: 0, roll: 0, pitch: 0, yaw: 0, squash: 1 };
     this.m = { value: new THREE.Matrix4() }; this.heat = { value: 0 }; this.vis = { value: 1 }; this.shield = { value: 0 };
-    this.fxU = { uReady: { value: 0 }, uDamage: { value: 0 }, uBrake: { value: 0 }, uWeather: { value: new THREE.Vector3() } }; this.lastSpeed = 0; this.brakeT = 0;
+    this.fxU = { uReady: { value: 0 }, uDamage: { value: 0 }, uBrake: { value: 0 }, uWeather: { value: new THREE.Vector3() }, uDecal: { value: 0 } }; this.flameC = { value: new THREE.Color() }; this.flameK = { value: 0 }; this.vt = 0; this.pose = 'flyby'; this.lastSpeed = 0; this.brakeT = 0;
     const place = 'uniform mat4 uM; vec3 ship(vec3 p){ return (uM*vec4(p,1.)).xyz; }';
     this.meshes = [];
     this.paint = { uHull: { value: new THREE.Color() }, uS1: { value: new THREE.Color() }, uS2: { value: new THREE.Color() }, uPaint: { value: new THREE.Vector3(-1, 0, 0) }, uShow: { value: 0 } };
@@ -125,7 +125,7 @@ export class Ship {
       uniforms: { uM: this.m, uHeat: this.heat, uVis: this.vis, uShield: this.shield, ...this.paint, ...this.fxU }, side: THREE.DoubleSide,
       vs: place + /* glsl */ `attribute vec3 bary; attribute float glow; varying vec3 vB, vN, vW, vL; varying float vG;
         void main(){ vL = position; vB = bary; vG = glow; vN = mat3(uM)*normal; vW = ship(position); gl_Position = place(vW); }`,
-      fs: /* glsl */ `varying vec3 vB, vN, vW, vL; varying float vG; uniform float uHeat, uVis, uShield, uShow, uReady, uDamage, uBrake; uniform vec3 uHull, uS1, uS2, uPaint, uWeather;
+      fs: /* glsl */ `varying vec3 vB, vN, vW, vL; varying float vG; uniform float uHeat, uVis, uShield, uShow, uReady, uDamage, uBrake, uDecal; uniform vec3 uHull, uS1, uS2, uPaint, uWeather;
         void main(){ if(uVis < .5) discard;
           vec3 n = normalize(vN), v = normalize(cameraPosition - vW); if(dot(n,v) < 0.) n = -n;
           float key = max(0.,dot(n,normalize(vec3(-.6,.7,.35)))), fill = max(0.,dot(n,normalize(vec3(.8,.35,.2)))), rim = pow(clamp(1.-dot(n,v),0.,1.),3.);
@@ -153,6 +153,13 @@ export class Ship {
             float lit = .16 + key*(.62 + uShow*.35) + fill*.2;
             c = hull*lit*(1. - metal*.35) + hull*envc*metal*.45 + spec*(.18 + metal*.5) + mix(uA,vec3(1.),.5)*rim*.10;
             c = mix(c, s1*1.25, live*.95); c = mix(c, s1*1.1, spine*.9);
+          }
+          if(uDecal > .5){ // craft mastery: a decal in the second colour
+            float top = smoothstep(.3,.6,n.y), side = smoothstep(.5,.7,abs(n.x)), m = 0.;
+            if(uDecal < 1.5) m = top*smoothstep(.05,.03,abs(abs(vL.x) - .13))*step(-1.6,vL.z)*step(vL.z,1.);
+            else if(uDecal < 2.5){ float d = length(vec2(vL.z + .15, vL.y - .22)); m = side*(smoothstep(.2,.18,d) - smoothstep(.14,.12,d) + smoothstep(.07,.05,d)); }
+            else m = top*step(fract(vL.z*1.8 + abs(vL.x)*1.5), .22)*step(abs(vL.x),.55)*step(-.9,vL.z)*step(vL.z,.8);
+            c = mix(c, s1*(.3 + key*.9) + s1*rim*.3 + spec*.3, clamp(m, 0., 1.)*(1. - smoothstep(.3,.5,vG))*.92);
           }
           vec3 hot = mix(uA, vec3(1.), .35 + uOD*.5);
           c = mix(c, hot*(.95+uBeat*.5+uOD*1.4), smoothstep(.7,1.,vG));
@@ -186,11 +193,11 @@ export class Ship {
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2));
     this.flame = { value: 1 };
     const flame = addMesh(scene, fg, {
-      uniforms: { uM: this.m, uLen: this.flame, uVis: this.vis }, ...ADD, side: THREE.DoubleSide,
+      uniforms: { uM: this.m, uLen: this.flame, uVis: this.vis, uFC: this.flameC, uFK: this.flameK }, ...ADD, side: THREE.DoubleSide,
       vs: place + `uniform float uLen; varying vec2 vU; void main(){ vU = uv; vec3 p = position; p.z = 1.08 + (p.z-1.08)*uLen; gl_Position = place(ship(p)); }`,
-      fs: /* glsl */ `varying vec2 vU; uniform float uVis; void main(){ if(uVis < .5) discard; float r = abs(vU.x-.5)*2., t = vU.y;
+      fs: /* glsl */ `varying vec2 vU; uniform float uVis, uFK; uniform vec3 uFC; void main(){ if(uVis < .5) discard; float r = abs(vU.x-.5)*2., t = vU.y;
         float n = noise(vec2(vU.x*4., t*5. - uTime*26.)); float a = smoothstep(1.-t*.75,0.,r)*pow(max(0.,1.-t),1.4)*(.65+.7*n);
-        gl_FragColor = vec4(mix(uA, vec3(1.), smoothstep(.55,1.2,a)*.7 + uOD*.3)*a*(.6+uOD*.7), 1.); }`,
+        gl_FragColor = vec4(mix(mix(uA, uFC, uFK), vec3(1.), smoothstep(.55,1.2,a)*.7 + uOD*.3)*a*(.6+uOD*.7), 1.); }`,
     }, { order: 6 });
     // brake-light flares: two soft red glows at the tail
     const bq = []; for (const x of [-0.46, 0.46]) for (const i of [0, 1, 2, 0, 2, 3]) { const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]][i]; bq.push(x, 0.34, 1.12, c[0], c[1]); }
@@ -242,6 +249,10 @@ export class Ship {
   }
   setKit(id) { if (this.kit === id) return; this.kit = id; const c = this.craft; this.craft = null; this.setCraft(c || 'vector'); }
   setCraft(id) { if (this.craft === id) return; this.craft = id; const g = craftGeometry(id, this.kit), o = this.body.geometry; this.body.geometry = g; this.body.userData.mirror.geometry = g; this.aura.geometry = g; o.dispose(); }
+  setLook(l, EX) { // craft mastery: decal, exhaust colour, victory pose
+    this.fxU.uDecal.value = { none: 0, stripes: 1, roundel: 2, chevron: 3 }[l.decal] || 0; const c = EX[l.exhaust]?.[1];
+    this.flameK.value = c ? 1 : 0; if (c) this.flameC.value.setRGB(...c); this.pose = l.pose || 'flyby';
+  }
   setTrail(id) { this.t = TRAILS[id] || TRAILS.ion; this.tStyle.value = this.t.style; this.tg.setDrawRange(0, this.t.off.length * SEG * 6); }
   reset() { this.hist.length = 0; }
 
@@ -249,15 +260,23 @@ export class Ship {
     const p = sim.p, g = this.group, sliding = p.slide > 0;
     g.x = p.x;
     g.y = damp(g.y, p.y + (sliding ? 0.02 : 0.3 + Math.sin(time * 5) * 0.035 * hover), p.ground ? 22 : 60, dt);
-    g.roll = damp(g.roll, Math.max(-0.95, Math.min(0.95, -p.vx * 0.032)), 16, dt);
+    g.roll = damp(g.roll, p.wall ? -p.wall * 1.3 : Math.max(-0.95, Math.min(0.95, -p.vx * 0.032)), p.wall ? 10 : 16, dt); // up on the wall of the flip tunnel
     g.yaw = damp(g.yaw, Math.max(-0.4, Math.min(0.4, -p.vx * 0.012)), 14, dt);
     g.pitch = damp(g.pitch, p.ground ? (sliding ? -0.05 : 0) : Math.max(-0.4, Math.min(0.45, p.vy * 0.026)), 14, dt);
     g.squash = damp(g.squash, sliding ? 0.6 : 1, 24, dt);
-    this.m.value.compose(V.set(g.x, g.y, 0), Q.setFromEuler(E.set(g.pitch, g.yaw, g.roll)), S.set(sliding ? 1.2 : 1.12, g.squash * 1.12, 1.08));
+    let pr = 0, pp = 0, py = 0, ph = 0; // the victory pose, once the finish fly-by has swung round
+    if (this.vt > 0 && this.pose !== 'flyby') { const k = Math.min(1, Math.max(0, (this.vt - 0.9) / 1.1)), e = k * k * (3 - 2 * k), T = Math.PI * 2;
+      if (this.pose === 'roll') pr = e * T * 2; else if (this.pose === 'loop') { pp = -e * T; ph = Math.sin(e * Math.PI) * 1.6; } else if (this.pose === 'spin') { py = e * T * 2; ph = Math.sin(e * Math.PI) * 0.5; } }
+    this.m.value.compose(V.set(g.x, g.y + ph, 0), Q.setFromEuler(E.set(g.pitch + pp, g.yaw + py, g.roll + pr)), S.set(sliding ? 1.2 : 1.12, g.squash * 1.12, 1.08));
     const blink = sim.invuln > 0 && sim.alive && Math.sin(time * 48) < -0.2 && !sim.mode.zen;
     this.vis.value = visible && !blink ? 1 : 0;
     this.heat.value = damp(this.heat.value, sim.invuln > 0 ? 1 : 0, 8, dt);
     this.shield.value = damp(this.shield.value, sim.grace > 0 ? 1.2 * (0.5 + 0.5 * Math.sin(time * 30)) : sim.shield ? 0.12 : 0, 12, dt);
+    if (!!p.wall !== !!this.onWall) { // a wall ride in the flip tunnel: the folded ground would hide the craft, so it is drawn on top
+      this.onWall = !!p.wall;
+      for (const m of this.meshes) { m.userData.ro ??= m.renderOrder; m.material.depthTest = !this.onWall; m.renderOrder = this.onWall ? 60 + m.userData.ro : m.userData.ro; }
+      this.body.material.side = this.onWall ? THREE.FrontSide : THREE.DoubleSide; this.body.material.needsUpdate = true;
+    }
     this.flame.value = 0.8 + U.uSpeed.value * 1.3 + sim.odBlend * 1.8 + Math.sin(time * 70) * 0.08;
     // reactions: charge when OVERDRIVE is ready, damage while the shield is down, brake lights when slowing
     const u = this.fxU, decel = dt > 0 ? (this.lastSpeed - sim.speed) / dt : 0; this.lastSpeed = sim.speed;

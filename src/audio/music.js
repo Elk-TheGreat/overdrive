@@ -96,20 +96,26 @@ export class Music {
   }
   muffle(on) { this.muffled = on; this.mix(0.08); }
   dip() { const t = this.ctx.currentTime, b = 60 / (this.tempo || 120); this.dipUntil = t + b; this.filter.frequency.cancelScheduledValues(t); this.filter.frequency.setTargetAtTime(240, t, 0.015); setTimeout(() => this.mix(0.15), b * 1000 + 20); }
-  set(intensity, od, speed) { this.intensity = intensity; this.od = od; this.speed = speed; }
+  set(intensity, od, speed, layer = 8) { this.intensity = intensity; this.od = od; this.speed = speed; this.layer = layer; }
   mix(k = 0.25) {
-    const t = this.ctx.currentTime, i = this.intensity, od = this.od, L = this.L, to = (n, v) => n.gain.setTargetAtTime(v, t, k), st = this.style;
+    const t = this.ctx.currentTime, i = this.intensity, od = this.od, L = this.L, st = this.style;
+    // Layers: in a race the band joins in as the combo multiplier climbs (bass at x2, the hook at x3, arps at x4,
+    // pads at x5, the lead at x6) and drops back fast when a hit resets it. OVERDRIVE brings everyone in.
+    const lay = st !== 'menu' && st !== 'zen' ? (od > 0.5 ? 8 : this.layer ?? 8) : 8, on = (n) => (lay >= n ? 1 : 0);
+    const LK = new Map([[L.bass, 0.35 + 0.65 * on(2)], [L.bell, 0.3 + 0.7 * on(3)], [L.arp, 0.1 + 0.9 * on(4)], [L.pad, 0.5 + 0.5 * on(5)], [L.lead, on(6)]]);
+    const fall = lay < (this.lastLayer ?? 8); this.lastLayer = lay;
+    const to = (n, v) => { const f = LK.get(n) ?? 1; n.gain.setTargetAtTime(v * f, t, f < 1 && fall ? 0.05 : k); };
     const ramp = (a, b) => Math.min(1, Math.max(0, (i - a) / (b - a)));
     let cut = 18000;
     if (st === 'menu') { to(L.drums, 0.45); to(L.perc, 0.5); to(L.bass, 0.22); to(L.bell, 0.42); to(L.pad, 0.3); to(L.arp, 0.1); to(L.lead, 0); cut = 2100; }
     else if (st === 'zen') { to(L.drums, 0.4); to(L.perc, 0.26); to(L.bass, 0.2); to(L.bell, 0.16); to(L.pad, 0.75); to(L.arp, 0.62); to(L.lead, od * 0.22); cut = 3800 + od * 9000; }
     else if (this.song.drums) { // genre songs arrive nearly full and open up further with intensity
-      to(L.drums, 0.62); to(L.perc, 0.72 + 0.2 * ramp(0, 0.5)); to(L.bass, 0.34 + od * 0.04); to(L.bell, 0.6 + 0.1 * ramp(0, 0.5)); to(L.pad, 0.34 + 0.12 * ramp(0.2, 0.8)); to(L.arp, 0.3 + 0.3 * ramp(0.1, 0.6)); to(L.lead, 0.25 * ramp(0.5, 1) + od * 0.4);
+      to(L.drums, 0.62); to(L.perc, 0.72 + 0.2 * ramp(0, 0.5)); to(L.bass, 0.34 + od * 0.04); to(L.bell, 0.6 + 0.1 * ramp(0, 0.5)); to(L.pad, 0.34 + 0.12 * ramp(0.2, 0.8)); to(L.arp, 0.3 + 0.3 * ramp(0.1, 0.6)); to(L.lead, 0.25 * ramp(0.5, 1) + od * 0.4 + 0.14 * on(6));
       cut = 11000 + 7000 * Math.max(ramp(0, 0.4), od);
     }
     else {
       to(L.drums, 0.58 + 0.1 * ramp(0, 0.4)); to(L.perc, 0.55 + 0.55 * ramp(0.03, 0.4) + od * 0.1); to(L.bass, 0.25 + 0.08 * ramp(0.1, 0.8) + od * 0.04);
-      to(L.bell, 0.46 + 0.3 * ramp(0, 0.35)); to(L.pad, 0.16 + 0.34 * ramp(0.25, 0.8) + od * 0.14); to(L.arp, 0.5 * ramp(0.25, 0.6) + od * 0.16); to(L.lead, 0.42 * ramp(0.65, 1) + od * 0.5);
+      to(L.bell, 0.46 + 0.3 * ramp(0, 0.35)); to(L.pad, 0.16 + 0.34 * ramp(0.25, 0.8) + od * 0.14); to(L.arp, 0.5 * ramp(0.25, 0.6) + od * 0.16); to(L.lead, 0.42 * ramp(0.65, 1) + od * 0.5 + 0.16 * on(6));
       cut = 5200 + 12000 * Math.max(ramp(0, 0.3), od);
     }
     if (st !== 'menu' && st !== 'zen') cut *= 0.42 + 0.58 * Math.min(1, Math.max(0, this.speed || 0)); // the song opens up as you go faster
@@ -180,7 +186,7 @@ export class Music {
     if (n !== _ && !(menu && bar % 4 === 3 && s16 > 8)) {
       const rate = 2 ** ((key + 24 + n + 12 - 73) / 12);
       if (L.bell.gain.value > 0.01) { this.one(S.bell, t, 0.62, L.bell, { rate, pan: -0.06 }); this.one(S.bell, t + sixteenth * 3, 0.13, L.bell, { rate, pan: 0.5 }); if (i > 0.45 && inSec >= SEC / 2) this.one(S.bell, t, 0.2, L.bell, { rate: rate * 2, pan: 0.2 }); }
-      if (od || (i > 0.7 && !zen)) for (const d of [-13, 0, 12]) this.tone('sawtooth', key + 36 + n, t, sixteenth * 2.4, 0.15, L.lead, { det: d, cut: 2600 + i * 2500, sweep: 2.2, q: 3 });
+      if (od || ((i > 0.7 || this.layer >= 6) && !zen)) for (const d of [-13, 0, 12]) this.tone('sawtooth', key + 36 + n, t, sixteenth * 2.4, 0.15, L.lead, { det: d, cut: 2600 + i * 2500, sweep: 2.2, q: 3 });
     }
     // --- pad: chord per bar, hollow and vowel-like
     if (s16 === 0) {
@@ -258,7 +264,7 @@ export class Music {
       const m = key + 24 + h + (song.key < 33 ? 12 : 0) + (brk ? 12 : 0), n = last(hook, at32);
       if (brk) { this.voice('soft', m, t, n, 0.5 * song.lead, L.bell); this.voice('soft', m, t + x * 6, n, 0.16 * song.lead, L.bell); return; }
       this.voice(song.hookVoice, m, t, n, 0.62 * song.lead, L.bell); if (song.hookVoice !== 'guitar') this.voice(song.hookVoice, m, t + x * 3, Math.min(n, 2), 0.13 * song.lead, L.bell);
-      if (od || i > 0.7) for (const d of [-12, 11]) this.tone('sawtooth', m + 12, t, x * Math.min(n, 3), 0.11, L.lead, { det: d, cut: 2600 + i * 2500, sweep: 2, q: 2 });
+      if (od || i > 0.7 || (this.layer >= 6 && !zen && !menu)) for (const d of [-12, 11]) this.tone('sawtooth', m + 12, t, x * Math.min(n, 3), 0.11, L.lead, { det: d, cut: 2600 + i * 2500, sweep: 2, q: 2 });
     }
     if (song.arpVoice && (i > (song.arpMin ?? 0.08) || zen || menu) && !(zen && s16 % 2)) { const a = tones[song.arp[step % song.arp.length]]; this.voice(song.arpVoice, key + 36 + root + a, t, 1, (s16 % 4 === 0 ? 0.85 : 0.62), L.arp); }
   }

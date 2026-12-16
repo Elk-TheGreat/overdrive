@@ -273,3 +273,82 @@ textarea.gcode{width:100%;height:4.5em;resize:none;background:#05040dcc;color:#b
 .emsg { font-size: 13px; opacity: .85; margin: 0; }
 .eside .gcode { min-height: 64px; }
 #hud.practice .h-tl { visibility: hidden; }
+
+/* touch screens */
+html,body,canvas{touch-action:none;-webkit-tap-highlight-color:transparent}
+.tbtn{display:none;position:absolute;pointer-events:auto;border:1px solid #ffffff40;background:#05040d99;color:var(--ink);font:inherit;border-radius:50%;z-index:5}
+body.touch #hud.show .tbtn{display:block}
+.tpause{top:calc(env(safe-area-inset-top) + .5em);left:50%;transform:translateX(-50%);width:2.8em;height:2.8em;opacity:.7}
+.tpause i{display:inline-block;width:.32em;height:1.1em;background:var(--ink);margin:0 .14em;vertical-align:middle}
+.tod{right:calc(env(safe-area-inset-right) + 1.2em);bottom:calc(env(safe-area-inset-bottom) + 9.5em);width:4.6em;height:4.6em;font-size:1.05em;letter-spacing:.1em;opacity:.35;transition:opacity .2s,box-shadow .2s}
+#hud.odready .tod{opacity:1;border-color:var(--cy);box-shadow:0 0 1.2em var(--cy);animation:tpulse .9s ease-in-out infinite alternate}
+@keyframes tpulse{to{box-shadow:0 0 2.4em var(--cy)}}
+body.touch .keys,body.touch kbd{display:none}
+
+/* short screens (phones held sideways): the menus scroll instead of running off the bottom */
+@media (max-height:520px){
+  .col{justify-content:flex-start;overflow-y:auto;padding:1em 0 2em;gap:.7em;scrollbar-width:none}
+  .col::-webkit-scrollbar{display:none}
+  .logo{width:min(26em,60vw);margin-bottom:.2em}
+}
+
+/* keys and buttons */
+.binds{display:grid;gap:.45em;max-width:44em}
+.binds .bh,.binds .br{display:grid;grid-template-columns:11em 1fr 1fr 1.3fr;gap:.5em;align-items:center}
+.binds .bh span{font-size:.7em;letter-spacing:.2em;opacity:.55}
+.bind{padding:.55em .6em;text-align:center;letter-spacing:.08em}
+.bind.wait{background:var(--cy);color:#05040d;animation:tpulse .6s ease-in-out infinite alternate}
+.bind.none{opacity:.45;font-size:.8em;text-align:center}
+.s-binds{background:#05040def}.binds .nav.bind{background:#ffffff0d;border:1px solid #ffffff26}
+
+/* replay theatre */
+.s-replay{pointer-events:none}
+.rbar{position:absolute;left:0;right:0;bottom:0;padding:1.2em max(4vw,24px) 1.4em;background:linear-gradient(0deg,#05040df2,#05040d00);pointer-events:auto}
+.rtop{display:flex;gap:1em;align-items:baseline}.rtop b{letter-spacing:.3em;color:var(--cy)}.rtop span{opacity:.75;font-size:.85em}
+.rrec{color:#ff3b5c;font-style:normal;letter-spacing:.2em;animation:tpulse .6s ease-in-out infinite alternate}
+.rprog{height:4px;background:#ffffff1f;margin:.7em 0 .3em;border-radius:2px;overflow:hidden}.rprog i{display:block;height:100%;background:var(--cy)}
+.rtime{font-size:.75em;opacity:.6;margin-bottom:.6em}
+.rbtns{flex-wrap:wrap;gap:.5em;align-items:center}.rrate{min-width:3em;text-align:center}
+.rbar .note{margin:.5em 0 0;font-size:.75em;opacity:.55}
+.gw{flex:0 0 auto}
+#ui.hidden .rbar{display:none}
+.ghr{display:flex;gap:.5em;align-items:stretch}.ghr .gh{flex:1}
+
+/* editor 2.0 */
+.esegs{display:flex;flex-wrap:wrap;gap:.4em;align-items:center;margin:.2em 0 .8em}
+.eseg{padding:.45em .8em;border-left:3px solid var(--c)}.eseg.on{background:#ffffff1f;border-color:var(--c)}
+.eport{opacity:.5}.eadd{padding:.45em .8em;opacity:.8}
+.erow .eevt{flex:0 0 2.4em;font-size:.65em;opacity:.55;padding:0}.erow.ev .eevt{opacity:1;color:#ffd45c}
+.ecell.kev{flex:5;background:#ffd45c26;color:#ffd45c;letter-spacing:.2em;border:1px dashed #ffd45c88}
+.ecell.kN{background:#38d8ff33;color:#8fe9ff}.ecell.kA{background:#46ff9c2e;color:#9dffc8}.ecell.kQ{background:#ff5fd233;color:#ffa6e8}
+.epk{display:flex;gap:.3em;margin-bottom:.3em}.epk .nav:first-child{flex:1;text-align:left;display:flex;flex-direction:column;padding:.45em .7em}.epk span{font-size:.7em;opacity:.6}
+.epk.on .nav:first-child{border-color:var(--cy)}.epk .del{flex:0 0 2.4em;padding:0;opacity:.6}
+/* tournaments */
+.tourres{margin:.6em auto;padding:.7em 1em;border:1px solid #ffffff2a;max-width:34em}.tourres.best{border-color:#ffd45c}
+.tsc{display:flex;gap:.4em;justify-content:center;margin:.4em 0}.tsc span{flex:1;padding:.3em;background:#ffffff0d;font-size:.8em;opacity:.5}.tsc span.on{opacity:1}
+.tourres b{letter-spacing:.15em}.tourres em{display:block;font-style:normal;font-size:.8em;opacity:.75;margin-top:.2em}.tourres.best em{color:#ffd45c;opacity:1}
+.tours{display:grid;gap:.35em;margin:.5em 0}
+
+/* mastery */
+.mast{margin:.6em 0 .4em;padding:.6em .8em;background:#ffffff08;border:1px solid #ffffff17}
+.mast .lab b{color:#ffd45c}
+.mbar{position:relative;height:5px;background:#ffffff1a;margin:.5em 0 .7em}.mbar i{display:block;height:100%;background:linear-gradient(90deg,var(--cy),#ffd45c)}
+.mbar s{position:absolute;top:-3px;width:2px;height:11px;background:#ffffffaa;margin-left:-1px;text-decoration:none}
+.mrow{display:flex;flex-wrap:wrap;gap:.35em;align-items:center;margin:.3em 0}.mrow span{flex:0 0 8.5em;font-size:.7em;letter-spacing:.18em;opacity:.6}
+.mo{padding:.4em .7em;font-size:.78em}.mo.on{background:var(--cy);color:#05040d}.mo.locked{opacity:.3}
+
+/* profiles and the local leaderboard */
+.profs{display:grid;gap:.35em;margin-bottom:.5em}
+.prow{display:flex;gap:.35em}.prow .nav:first-child{flex:1;text-align:left;display:flex;flex-direction:column;padding:.5em .8em}.prow span{font-size:.7em;opacity:.6}
+.prow.on .nav:first-child{border-color:var(--cy)}.prow.on span{color:var(--cy);opacity:1}.prow .del{flex:0 0 2.6em;padding:0;opacity:.6}
+.pname{background:#ffffff0d;border:1px solid #ffffff33;color:inherit;font:inherit;padding:.55em .7em;letter-spacing:.12em;text-transform:uppercase;width:12em}
+.perr{color:#ff6b8a;font-style:normal;font-size:.8em}
+.lbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(14em,1fr));gap:.6em;max-height:34vh}
+.lb{background:#ffffff08;padding:.5em .7em}.lb>div:not(.lab){display:flex;gap:.6em;font-size:.82em;padding:.15em 0}.lb i{opacity:.5;font-style:normal;width:1em}.lb b{flex:1;font-weight:400}
+.lb .me b,.lb .me span{color:var(--cy)}
+.s-profiles{background:#05040def}
+@media (max-height:820px){.links button{font-size:1.12em;padding-top:.24em;padding-bottom:.24em}.links{gap:0;margin-top:.4em}}
+.circ.secret { color: #c99bff; text-shadow: 0 0 14px #b46bff; }
+.over .pb.secret { color: #e2c8ff; border-color: #b46bff; text-shadow: 0 0 16px #b46bff; }
+.chip.full { color: #fff; border-color: #ffd45c; box-shadow: 0 0 14px #ffd45c88; animation: chipfull 0.5s ease-in-out infinite alternate; }
+@keyframes chipfull { to { box-shadow: 0 0 4px #ffd45c44; } }
