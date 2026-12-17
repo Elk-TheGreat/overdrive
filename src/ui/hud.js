@@ -49,7 +49,7 @@ export class Hud {
     this.bar('cbar', sim.od > 0 ? 1 : sim.combo ? sim.comboT / COMBO_TIME : 0);
     this.cls(this.e.cbox, 'off', sim.combo === 0); this.cls(this.e.cbox, 'low', sim.combo > 0 && sim.od <= 0 && sim.comboT < 1.3);
     if (this.c.tier !== t) { this.c.tier = t; this.e.cbox.style.setProperty('--t', (t - 1) / 7); }
-    const on = sim.od > 0, v = on ? sim.od / OD.time : sim.energy / 100, n = Math.ceil(v * SEGS - 0.001);
+    const on = sim.od > 0, v = on ? Math.min(1, sim.od / (sim.odTime || OD.time)) : sim.energy / 100, n = Math.ceil(v * SEGS - 0.001);
     if (this.c.seg !== n) { this.c.seg = n; this.segs.forEach((s, i) => s.classList.toggle('on', i < n)); }
     this.cls(this.root, 'od', on); this.cls(this.e.od, 'ready', !on && sim.energy >= 100); this.cls(this.root, 'odready', !on && sim.energy >= 100 && sim.alive); this.cls(this.root, 'practice', !!sim.practice); this.cls(this.e.od, 'ending', on && sim.od < 1.5);
     this.txt('odl', on ? `LV${(sim.odTier || 0) + 1} OVERDRIVE` : sim.energy >= 100 ? (document.body.classList.contains('touch') ? 'TAP OD' : 'PRESS E') : 'ENERGY'); this.txt('odv', on ? sim.od.toFixed(1) : String(Math.floor(sim.energy)));

@@ -31,6 +31,8 @@ export const DEFAULTS = () => ({
   weekly: {}, // ISO week -> { score, dist, runs, medals }
   ghosts: {}, // L<level>.<diff>, D<date>, W<week>, E<mode>.<diff> -> a saved ghost (see game/ghost.js)
   remix: { rank: 0, best: 0 }, secret: {}, secretSeen: false,
+  bossKinds: [], // every kind of boss ever brought down (MONSTER HUNTER)
+  weeklyGold: false, touchSetup: 0, // a Weekly gold ever earned; touch defaults applied once
   ach: {}, // id -> ISO date
   seen: [], // unlocked items already viewed in the garage
   envs: [], // environments raced in
